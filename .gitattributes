@@ -1,0 +1,14 @@
+# Текстові файли зберігаються в репозиторії з LF
+* text=auto
+
+# Скрипти Windows потребують CRLF, скрипти Unix — LF
+*.cmd text eol=crlf
+*.bat text eol=crlf
+mvnw  text eol=lf
+*.sh  text eol=lf
+
+# Двійкові файли
+*.png binary
+*.jpg binary
+*.jar binary
+*.db  binary

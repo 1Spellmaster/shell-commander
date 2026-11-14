@@ -1,0 +1,30 @@
+# Maven
+target/
+
+# IntelliJ IDEA (проєкт відкривається з pom.xml, налаштування IDE не зберігаються)
+.idea/
+*.iml
+*.ipr
+*.iws
+out/
+
+# VS Code, Eclipse
+.vscode/
+.classpath
+.project
+.settings/
+
+# Операційні системи
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Дані, що створюються під час роботи програми
+*.db
+*.db-journal
+*.log
+
+# Документи
+*.docx
+*.pdf
+~$*

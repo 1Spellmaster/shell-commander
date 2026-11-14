@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>io.github.spellmaster</groupId>
+        <artifactId>shell-commander</artifactId>
+        <version>1.0.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>shell-server</artifactId>
+    <name>Shell :: server</name>
+    <description>Сервер файлового менеджера: приймає підключення клієнтів, виконує команди оболонки над файловою системою</description>
+
+    <properties>
+        <main.class>io.github.spellmaster.shell.server.ServerMain</main.class>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>io.github.spellmaster</groupId>
+            <artifactId>shell-common</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.xerial</groupId>
+            <artifactId>sqlite-jdbc</artifactId>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <!-- запуск з командного рядка: mvnw -pl shell-server exec:java -->
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>exec-maven-plugin</artifactId>
+                <configuration>
+                    <mainClass>${main.class}</mainClass>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+</project>

@@ -84,11 +84,32 @@ mvnw -pl shell-client javafx:run   # запуск клієнта
 В IntelliJ IDEA проєкт відкривається файлом `pom.xml`; точки входу —
 `ServerMain` (сервер) і `ClientLauncher` (клієнт).
 
+### Сервер: налаштування й облікові записи
+
+Сервер читає `server.properties` із робочого каталогу (`port`, за замовчуванням 7007;
+`database`, за замовчуванням `shell.db`). Під час першого запуску файл бази даних SQLite
+створюється автоматично разом із таблицями.
+
+Користувачів створює адміністратор сервера — реєстрації з клієнта немає, тож доступ
+до файлів отримують лише відомі серверу користувачі. Пароль вводиться в консолі двічі
+й зберігається лише як хеш PBKDF2 із сіллю.
+
+```
+java -jar shell-server.jar --add-user admin       # створити користувача
+java -jar shell-server.jar --passwd admin         # змінити пароль
+java -jar shell-server.jar --delete-user admin    # видалити разом із закладками й журналом
+java -jar shell-server.jar --list-users           # перелік користувачів
+java -jar shell-server.jar --help                 # довідка; --config <файл> — інший файл налаштувань
+```
+
+До збирання jar-архівів ті самі ключі передаються так:
+`mvnw -pl shell-server exec:java -Dexec.args="--add-user admin"`.
+
 ## Хід роботи
 
 - [x] Каркас Maven-проєкту: модулі common, server, client; Maven Wrapper
 - [x] Протокол обміну та модель даних
-- [ ] База даних SQLite і шар доступу до даних
+- [x] База даних SQLite і шар доступу до даних
 - [ ] Сервер: мережа, сеанси, автентифікація
 - [ ] Файлова система сервера, Factory Method
 - [ ] Мова команд оболонки, Interpreter

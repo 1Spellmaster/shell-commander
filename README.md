@@ -35,6 +35,27 @@ Java 21 · JavaFX 21 · Maven · SQLite (sqlite-jdbc) · Gson · JUnit 5 · TCP-
 Кожна дія користувача перетворюється на команду мовою оболонки, яку клієнт
 надсилає серверу через TCP-з'єднання; сервер повертає результат у форматі JSON.
 
+### Протокол обміну
+
+Повідомлення передаються рядками JSON у кодуванні UTF-8 — одне повідомлення в рядку,
+тип визначає поле `type`. Клієнт нумерує запити (`id`), а сервер указує цей номер
+(`requestId`) у кожній відповіді, тож під час тривалої операції можна отримувати
+хід виконання, відповідати на конфлікт імен або скасувати її.
+
+```
+→ {"type":"login","id":1,"login":"admin","password":"…"}
+← {"type":"login-ok","requestId":1,"login":"admin"}
+→ {"type":"command","id":2,"command":"copy \"C:\\Docs\\report.txt\" \"D:\\Backup\""}
+← {"type":"progress","requestId":2,"currentPath":"C:\\Docs\\report.txt","processedItems":0,"totalItems":1,"processedBytes":0,"totalBytes":52480}
+← {"type":"operation","requestId":2,"operation":"COPY","state":"COMPLETED","processed":1,"failures":[]}
+```
+
+| Від клієнта | Від сервера |
+|---|---|
+| `login`, `command`, `cancel`, `conflict-decision` | `login-ok`, `directory`, `drives`, `progress`, `conflict`, `search-results`, `operation`, `log`, `bookmarks`, `text`, `error` |
+
+Класи повідомлень і кодек — у пакеті `io.github.spellmaster.shell.common.protocol`.
+
 ## Шаблони проєктування
 
 | Шаблон | Застосування |
@@ -64,7 +85,7 @@ mvnw -pl shell-client javafx:run   # запуск клієнта
 ## Хід роботи
 
 - [x] Каркас Maven-проєкту: модулі common, server, client; Maven Wrapper
-- [ ] Протокол обміну та модель даних
+- [x] Протокол обміну та модель даних
 - [ ] База даних SQLite і шар доступу до даних
 - [ ] Сервер: мережа, сеанси, автентифікація
 - [ ] Файлова система сервера, Factory Method

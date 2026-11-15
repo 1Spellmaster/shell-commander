@@ -46,6 +46,7 @@ final class Samples {
         return List.of(
                 new LoginRequest(1, "admin", "секрет \"123\""),
                 new CommandRequest(2, "copy \"C:\\Документи\\звіт 2026.docx\" \"D:\\Backup\""),
+                new CommandRequest(3, "copy звіт.docx ..\\Backup", "C:\\Документи"),
                 new CancelRequest(4, 3),
                 new ConflictDecision(5, 3, ConflictAction.RENAME, true),
                 new LoginResponse(1, "admin"),

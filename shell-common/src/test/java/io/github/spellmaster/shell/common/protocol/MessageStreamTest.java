@@ -62,10 +62,11 @@ class MessageStreamTest {
     }
 
     @Test
-    void tooLongLineIsRejected() {
+    void tooLongLineIsRejectedAndSkipped() throws IOException {
         MessageReader reader = new MessageReader(input("{\"type\":\"command\",\"id\":1,\"command\":\""
-                + "x".repeat(200) + "\"}\n"), codec, 100);
+                + "x".repeat(200) + "\"}\n{\"type\":\"command\",\"id\":2,\"command\":\"dir\"}\n"), codec, 100);
         assertThrows(InvalidMessageException.class, reader::readClientMessage);
+        assertEquals(new CommandRequest(2, "dir"), reader.readClientMessage(), "наступне повідомлення читається");
     }
 
     @Test

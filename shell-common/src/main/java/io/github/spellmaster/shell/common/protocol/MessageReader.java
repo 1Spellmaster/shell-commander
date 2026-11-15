@@ -69,6 +69,10 @@ public final class MessageReader implements Closeable {
                 return stripCr(sb);
             }
             if (sb.length() >= maxLength) {
+                // пропустити решту рядка, щоб наступне повідомлення читалося з його початку
+                while (c != -1 && c != '\n') {
+                    c = in.read();
+                }
                 throw new InvalidMessageException("Повідомлення довше за " + maxLength + " символів");
             }
             sb.append((char) c);

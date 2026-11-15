@@ -3,7 +3,7 @@ package io.github.spellmaster.shell.server.dao.jdbc;
 import io.github.spellmaster.shell.common.model.Bookmark;
 import io.github.spellmaster.shell.server.dao.BookmarkDao;
 import io.github.spellmaster.shell.server.db.Database;
-import io.github.spellmaster.shell.server.db.TextKeys;
+import io.github.spellmaster.shell.server.util.TextKeys;
 
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;

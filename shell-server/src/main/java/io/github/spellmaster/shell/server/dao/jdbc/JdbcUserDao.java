@@ -4,7 +4,7 @@ import io.github.spellmaster.shell.server.dao.User;
 import io.github.spellmaster.shell.server.dao.UserDao;
 import io.github.spellmaster.shell.server.db.Database;
 import io.github.spellmaster.shell.server.db.SqlTime;
-import io.github.spellmaster.shell.server.db.TextKeys;
+import io.github.spellmaster.shell.server.util.TextKeys;
 import io.github.spellmaster.shell.server.security.PasswordHash;
 
 import java.sql.PreparedStatement;

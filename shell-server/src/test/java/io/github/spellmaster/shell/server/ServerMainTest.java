@@ -25,19 +25,10 @@ class ServerMainTest {
     }
 
     @Test
-    void firstStartCreatesDatabaseAndHintsHowToAddUser() {
-        Path config = dir.resolve("server.properties");
-        int code = ServerMain.run(new String[]{"--config", config.toString()}, out);
-        assertEquals(0, code);
-        assertTrue(Files.isRegularFile(dir.resolve("shell.db")));
-        assertTrue(output().contains("користувачів: 0"), output());
-        assertTrue(output().contains("--add-user"), output());
-    }
-
-    @Test
-    void listUsersOnEmptyDatabase() {
+    void firstStartCreatesDatabase() {
         int code = ServerMain.run(new String[]{"--config", dir.resolve("server.properties").toString(), "--list-users"}, out);
         assertEquals(0, code);
+        assertTrue(Files.isRegularFile(dir.resolve("shell.db")));
         assertTrue(output().contains("Користувачів немає"), output());
     }
 

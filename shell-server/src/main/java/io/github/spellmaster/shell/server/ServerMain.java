@@ -3,14 +3,18 @@ package io.github.spellmaster.shell.server;
 import io.github.spellmaster.shell.common.AppInfo;
 import io.github.spellmaster.shell.server.account.UserAccounts;
 import io.github.spellmaster.shell.server.cli.AccountCommands;
+import io.github.spellmaster.shell.server.command.CommandProcessor;
+import io.github.spellmaster.shell.server.command.UnavailableOperations;
 import io.github.spellmaster.shell.server.cli.CommandLine;
 import io.github.spellmaster.shell.server.cli.PasswordReader;
 import io.github.spellmaster.shell.server.config.ServerConfig;
+import io.github.spellmaster.shell.server.dao.jdbc.JdbcBookmarkDao;
+import io.github.spellmaster.shell.server.dao.jdbc.JdbcOperationLogDao;
 import io.github.spellmaster.shell.server.dao.jdbc.JdbcUserDao;
 import io.github.spellmaster.shell.server.db.DataAccessException;
 import io.github.spellmaster.shell.server.db.Database;
+import io.github.spellmaster.shell.server.fs.FileSystemService;
 import io.github.spellmaster.shell.server.net.ShellServer;
-import io.github.spellmaster.shell.server.net.UnsupportedRequestHandler;
 import io.github.spellmaster.shell.server.security.PasswordHasher;
 
 import java.io.IOException;
@@ -54,7 +58,9 @@ public final class ServerMain {
                 return new AccountCommands(accounts, PasswordReader.system(out), out).run(cl.action(), cl.login());
             }
             ServerLogging.configure(config.database().resolveSibling(LOG_FILE), out);
-            ShellServer server = new ShellServer(config.port(), accounts, new UnsupportedRequestHandler());
+            CommandProcessor commands = new CommandProcessor(new FileSystemService(), new JdbcBookmarkDao(db),
+                    new JdbcOperationLogDao(db), (session, requestId) -> new UnavailableOperations());
+            ShellServer server = new ShellServer(config.port(), accounts, commands);
             server.start();
             out.println(AppInfo.NAME + " server: порт " + server.port() + ", база даних " + db.file()
                     + ", користувачів: " + accounts.count() + ". Зупинити — Ctrl+C.");

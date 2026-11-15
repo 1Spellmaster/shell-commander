@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="400" viewBox="0 0 800 400" font-family="Arial, Helvetica, sans-serif">
+<rect width="100%" height="100%" fill="#ffffff"/>
+<rect x="40.0" y="110.0" width="250.0" height="168.8" rx="0" fill="#ffffff" stroke="#000" stroke-width="1.3"/>
+<polyline points="40.0,138.8 290.0,138.8" fill="none" stroke="#000" stroke-width="1.3" stroke-linejoin="miter"/>
+<polyline points="73.5,138.8 73.5,278.8" fill="none" stroke="#000" stroke-width="1.3" stroke-linejoin="miter"/>
+<rect x="500.0" y="20.0" width="250.0" height="131.1" rx="0" fill="#ffffff" stroke="#000" stroke-width="1.3"/>
+<polyline points="500.0,48.8 750.0,48.8" fill="none" stroke="#000" stroke-width="1.3" stroke-linejoin="miter"/>
+<polyline points="532.0,48.8 532.0,151.1" fill="none" stroke="#000" stroke-width="1.3" stroke-linejoin="miter"/>
+<rect x="500.0" y="205.0" width="250.0" height="187.6" rx="0" fill="#ffffff" stroke="#000" stroke-width="1.3"/>
+<polyline points="500.0,233.8 750.0,233.8" fill="none" stroke="#000" stroke-width="1.3" stroke-linejoin="miter"/>
+<polyline points="532.0,233.8 532.0,392.6" fill="none" stroke="#000" stroke-width="1.3" stroke-linejoin="miter"/>
+<polygon points="40.0,300.0 279.5,300.0 289.5,310.0 289.5,351.7 40.0,351.7" fill="#fff" stroke="#000" stroke-width="1.3" stroke-linejoin="miter"/>
+<polyline points="279.5,300.0 279.5,310.0 289.5,310.0" fill="none" stroke="#000" stroke-width="1.3" stroke-linejoin="miter"/>
+<polyline points="290.0,152.3 395.0,152.3 395.0,81.1 500.0,81.1" fill="none" stroke="#000" stroke-width="1.3" stroke-linejoin="miter"/>
+<polyline points="395.0,152.3 395.0,266.1 500.0,266.1" fill="none" stroke="#000" stroke-width="1.3" stroke-linejoin="miter"/>
+<text x="165.0" y="124.4" font-size="14" text-anchor="middle" dominant-baseline="central" font-weight="bold">users</text>
+<text x="47.0" y="152.3" font-size="13" text-anchor="start" dominant-baseline="central" font-weight="bold">PK</text>
+<text x="81.5" y="152.3" font-size="13" text-anchor="start" dominant-baseline="central" text-decoration="underline">id</text>
+<text x="282.0" y="152.3" font-size="13" text-anchor="end" dominant-baseline="central" >INTEGER</text>
+<text x="47.0" y="171.1" font-size="13" text-anchor="start" dominant-baseline="central" font-weight="bold"></text>
+<text x="81.5" y="171.1" font-size="13" text-anchor="start" dominant-baseline="central" >login</text>
+<text x="282.0" y="171.1" font-size="13" text-anchor="end" dominant-baseline="central" >TEXT</text>
+<text x="47.0" y="190.0" font-size="13" text-anchor="start" dominant-baseline="central" font-weight="bold">UQ</text>
+<text x="81.5" y="190.0" font-size="13" text-anchor="start" dominant-baseline="central" >login_key</text>
+<text x="282.0" y="190.0" font-size="13" text-anchor="end" dominant-baseline="central" >TEXT</text>
+<text x="47.0" y="208.8" font-size="13" text-anchor="start" dominant-baseline="central" font-weight="bold"></text>
+<text x="81.5" y="208.8" font-size="13" text-anchor="start" dominant-baseline="central" >password_hash</text>
+<text x="282.0" y="208.8" font-size="13" text-anchor="end" dominant-baseline="central" >TEXT</text>
+<text x="47.0" y="227.7" font-size="13" text-anchor="start" dominant-baseline="central" font-weight="bold"></text>
+<text x="81.5" y="227.7" font-size="13" text-anchor="start" dominant-baseline="central" >salt</text>
+<text x="282.0" y="227.7" font-size="13" text-anchor="end" dominant-baseline="central" >TEXT</text>
+<text x="47.0" y="246.5" font-size="13" text-anchor="start" dominant-baseline="central" font-weight="bold"></text>
+<text x="81.5" y="246.5" font-size="13" text-anchor="start" dominant-baseline="central" >iterations</text>
+<text x="282.0" y="246.5" font-size="13" text-anchor="end" dominant-baseline="central" >INTEGER</text>
+<text x="47.0" y="265.4" font-size="13" text-anchor="start" dominant-baseline="central" font-weight="bold"></text>
+<text x="81.5" y="265.4" font-size="13" text-anchor="start" dominant-baseline="central" >created_at</text>
+<text x="282.0" y="265.4" font-size="13" text-anchor="end" dominant-baseline="central" >TEXT</text>
+<text x="625.0" y="34.4" font-size="14" text-anchor="middle" dominant-baseline="central" font-weight="bold">bookmarks</text>
+<text x="507.0" y="62.3" font-size="13" text-anchor="start" dominant-baseline="central" font-weight="bold">PK</text>
+<text x="540.0" y="62.3" font-size="13" text-anchor="start" dominant-baseline="central" text-decoration="underline">id</text>
+<text x="742.0" y="62.3" font-size="13" text-anchor="end" dominant-baseline="central" >INTEGER</text>
+<text x="507.0" y="81.1" font-size="13" text-anchor="start" dominant-baseline="central" font-weight="bold">FK</text>
+<text x="540.0" y="81.1" font-size="13" text-anchor="start" dominant-baseline="central" >user_id</text>
+<text x="742.0" y="81.1" font-size="13" text-anchor="end" dominant-baseline="central" >INTEGER</text>
+<text x="507.0" y="100.0" font-size="13" text-anchor="start" dominant-baseline="central" font-weight="bold"></text>
+<text x="540.0" y="100.0" font-size="13" text-anchor="start" dominant-baseline="central" >name</text>
+<text x="742.0" y="100.0" font-size="13" text-anchor="end" dominant-baseline="central" >TEXT</text>
+<text x="507.0" y="118.8" font-size="13" text-anchor="start" dominant-baseline="central" font-weight="bold"></text>
+<text x="540.0" y="118.8" font-size="13" text-anchor="start" dominant-baseline="central" >name_key</text>
+<text x="742.0" y="118.8" font-size="13" text-anchor="end" dominant-baseline="central" >TEXT</text>
+<text x="507.0" y="137.7" font-size="13" text-anchor="start" dominant-baseline="central" font-weight="bold"></text>
+<text x="540.0" y="137.7" font-size="13" text-anchor="start" dominant-baseline="central" >path</text>
+<text x="742.0" y="137.7" font-size="13" text-anchor="end" dominant-baseline="central" >TEXT</text>
+<text x="625.0" y="219.4" font-size="14" text-anchor="middle" dominant-baseline="central" font-weight="bold">operation_log</text>
+<text x="507.0" y="247.3" font-size="13" text-anchor="start" dominant-baseline="central" font-weight="bold">PK</text>
+<text x="540.0" y="247.3" font-size="13" text-anchor="start" dominant-baseline="central" text-decoration="underline">id</text>
+<text x="742.0" y="247.3" font-size="13" text-anchor="end" dominant-baseline="central" >INTEGER</text>
+<text x="507.0" y="266.1" font-size="13" text-anchor="start" dominant-baseline="central" font-weight="bold">FK</text>
+<text x="540.0" y="266.1" font-size="13" text-anchor="start" dominant-baseline="central" >user_id</text>
+<text x="742.0" y="266.1" font-size="13" text-anchor="end" dominant-baseline="central" >INTEGER</text>
+<text x="507.0" y="285.0" font-size="13" text-anchor="start" dominant-baseline="central" font-weight="bold"></text>
+<text x="540.0" y="285.0" font-size="13" text-anchor="start" dominant-baseline="central" >time</text>
+<text x="742.0" y="285.0" font-size="13" text-anchor="end" dominant-baseline="central" >TEXT</text>
+<text x="507.0" y="303.8" font-size="13" text-anchor="start" dominant-baseline="central" font-weight="bold"></text>
+<text x="540.0" y="303.8" font-size="13" text-anchor="start" dominant-baseline="central" >operation</text>
+<text x="742.0" y="303.8" font-size="13" text-anchor="end" dominant-baseline="central" >TEXT</text>
+<text x="507.0" y="322.7" font-size="13" text-anchor="start" dominant-baseline="central" font-weight="bold"></text>
+<text x="540.0" y="322.7" font-size="13" text-anchor="start" dominant-baseline="central" >source</text>
+<text x="742.0" y="322.7" font-size="13" text-anchor="end" dominant-baseline="central" >TEXT</text>
+<text x="507.0" y="341.5" font-size="13" text-anchor="start" dominant-baseline="central" font-weight="bold"></text>
+<text x="540.0" y="341.5" font-size="13" text-anchor="start" dominant-baseline="central" >target</text>
+<text x="742.0" y="341.5" font-size="13" text-anchor="end" dominant-baseline="central" >TEXT</text>
+<text x="507.0" y="360.4" font-size="13" text-anchor="start" dominant-baseline="central" font-weight="bold"></text>
+<text x="540.0" y="360.4" font-size="13" text-anchor="start" dominant-baseline="central" >result</text>
+<text x="742.0" y="360.4" font-size="13" text-anchor="end" dominant-baseline="central" >TEXT</text>
+<text x="507.0" y="379.2" font-size="13" text-anchor="start" dominant-baseline="central" font-weight="bold"></text>
+<text x="540.0" y="379.2" font-size="13" text-anchor="start" dominant-baseline="central" >details</text>
+<text x="742.0" y="379.2" font-size="13" text-anchor="end" dominant-baseline="central" >TEXT</text>
+<text x="304.0" y="143.3" font-size="12" text-anchor="middle" dominant-baseline="central" >1</text>
+<text x="486.0" y="72.1" font-size="12" text-anchor="middle" dominant-baseline="central" >0..*</text>
+<text x="447.0" y="93.1" font-size="12" text-anchor="middle" dominant-baseline="central" >має</text>
+<text x="486.0" y="257.1" font-size="12" text-anchor="middle" dominant-baseline="central" >0..*</text>
+<text x="447.0" y="278.1" font-size="12" text-anchor="middle" dominant-baseline="central" >виконав</text>
+<text x="49.0" y="316.4" font-size="13" text-anchor="start" dominant-baseline="central" >UQ – унікальне значення;</text>
+<text x="49.0" y="335.3" font-size="13" text-anchor="start" dominant-baseline="central" >(user_id, name_key) – унікальна пара</text>
+</svg>

@@ -3,7 +3,12 @@ package io.github.spellmaster.shell.server.command;
 import io.github.spellmaster.shell.common.model.Bookmark;
 import io.github.spellmaster.shell.common.model.DriveInfo;
 import io.github.spellmaster.shell.common.model.FileInfo;
+import io.github.spellmaster.shell.common.model.LogEntry;
+import io.github.spellmaster.shell.common.model.OperationState;
+import io.github.spellmaster.shell.common.model.OperationType;
 import io.github.spellmaster.shell.common.protocol.message.BookmarksResponse;
+import io.github.spellmaster.shell.common.protocol.message.OperationResponse;
+import io.github.spellmaster.shell.common.protocol.message.ProgressResponse;
 import io.github.spellmaster.shell.common.protocol.message.CommandRequest;
 import io.github.spellmaster.shell.common.protocol.message.DirectoryResponse;
 import io.github.spellmaster.shell.common.protocol.message.DrivesResponse;
@@ -51,7 +56,7 @@ class CommandProcessorTest {
         UserAccounts accounts = new UserAccounts(new JdbcUserDao(db), new PasswordHasher(1_000));
         accounts.addUser("admin", "secret1".toCharArray());
         CommandProcessor processor = new CommandProcessor(new FileSystemService(), new JdbcBookmarkDao(db),
-                new JdbcOperationLogDao(db), (session, id) -> new UnavailableOperations());
+                new JdbcOperationLogDao(db), new SessionOperations(new JdbcOperationLogDao(db)));
         server = new ShellServer(0, accounts, processor);
         server.start();
 
@@ -139,13 +144,50 @@ class CommandProcessorTest {
     }
 
     @Test
-    void fileOperationsAreParsedButNotYetExecuted() throws IOException {
-        ErrorResponse e = error("copy readme.txt Проєкти", files, ErrorCode.INVALID_ARGUMENT);
-        assertTrue(e.message().contains("«copy» розпізнано"), e.message());
+    void fileOperationsRunAndAreLogged() throws IOException {
+        OperationResponse copied = operation("copy readme.txt Проєкти", files);
+        assertEquals(OperationState.COMPLETED, copied.state(), copied.message());
+        assertEquals("hello", Files.readString(files.resolve("Проєкти").resolve("readme.txt")));
+
+        assertEquals(OperationState.COMPLETED, operation("mkdir Архів", files).state());
+        assertEquals(OperationState.COMPLETED, operation("ren readme.txt прочитай.txt", files).state());
+        assertEquals(OperationState.COMPLETED, operation("move прочитай.txt Архів", files).state());
+        assertTrue(Files.exists(files.resolve("Архів").resolve("прочитай.txt")));
+        assertEquals(OperationState.COMPLETED, operation("del Архів", files).state());
+        assertTrue(Files.notExists(files.resolve("Архів")));
+
+        OperationResponse failed = operation("copy немає.txt Проєкти", files);
+        assertEquals(OperationState.FAILED, failed.state());
+
+        LogResponse log = assertInstanceOf(LogResponse.class, run("log"));
+        assertEquals(List.of(OperationType.COPY, OperationType.DELETE, OperationType.MOVE, OperationType.RENAME,
+                        OperationType.MKDIR, OperationType.COPY),
+                log.entries().stream().map(LogEntry::operation).toList());
+        assertEquals("admin", log.entries().getFirst().login());
+        assertEquals(OperationState.FAILED, log.entries().getFirst().result());
+        assertEquals(1, assertInstanceOf(LogResponse.class, run("log -type del")).entries().size());
+    }
+
+    @Test
+    void invalidOperationArguments() throws IOException {
         error("find *.txt", null, ErrorCode.INVALID_ARGUMENT);
         ErrorResponse range = error("find *.txt -size 10k..1k", files, ErrorCode.INVALID_ARGUMENT);
         assertEquals("Мінімальний розмір більший за максимальний", range.message());
         error("ren readme.txt a/b.txt", files, ErrorCode.INVALID_ARGUMENT);
+    }
+
+    /** Запускає операцію й повертає її результат, пропустивши повідомлення про хід виконання. */
+    private OperationResponse operation(String command, Path directory) throws IOException {
+        long id = client.nextId();
+        client.send(new CommandRequest(id, command, directory.toString()));
+        while (true) {
+            ServerMessage m = client.receive();
+            assertEquals(id, m.requestId());
+            if (m instanceof OperationResponse r) {
+                return r;
+            }
+            assertInstanceOf(ProgressResponse.class, m);
+        }
     }
 
     @Test

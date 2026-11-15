@@ -4,7 +4,7 @@ import io.github.spellmaster.shell.common.AppInfo;
 import io.github.spellmaster.shell.server.account.UserAccounts;
 import io.github.spellmaster.shell.server.cli.AccountCommands;
 import io.github.spellmaster.shell.server.command.CommandProcessor;
-import io.github.spellmaster.shell.server.command.UnavailableOperations;
+import io.github.spellmaster.shell.server.command.SessionOperations;
 import io.github.spellmaster.shell.server.cli.CommandLine;
 import io.github.spellmaster.shell.server.cli.PasswordReader;
 import io.github.spellmaster.shell.server.config.ServerConfig;
@@ -58,8 +58,9 @@ public final class ServerMain {
                 return new AccountCommands(accounts, PasswordReader.system(out), out).run(cl.action(), cl.login());
             }
             ServerLogging.configure(config.database().resolveSibling(LOG_FILE), out);
+            JdbcOperationLogDao operationLog = new JdbcOperationLogDao(db);
             CommandProcessor commands = new CommandProcessor(new FileSystemService(), new JdbcBookmarkDao(db),
-                    new JdbcOperationLogDao(db), (session, requestId) -> new UnavailableOperations());
+                    operationLog, new SessionOperations(operationLog));
             ShellServer server = new ShellServer(config.port(), accounts, commands);
             server.start();
             out.println(AppInfo.NAME + " server: порт " + server.port() + ", база даних " + db.file()

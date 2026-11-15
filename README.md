@@ -56,6 +56,8 @@ Java 21 · JavaFX 21 · Maven · SQLite (sqlite-jdbc) · Gson · JUnit 5 · TCP-
 
 Класи повідомлень і кодек — у пакеті `io.github.spellmaster.shell.common.protocol`.
 
+![Діаграма класів повідомлень протоколу](docs/diagrams/protocol_messages.svg)
+
 ## Шаблони проєктування
 
 | Шаблон | Застосування |

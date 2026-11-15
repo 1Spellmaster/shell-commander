@@ -23,6 +23,7 @@ desktop.ini
 *.db
 *.db-journal
 *.log
+*.lck
 
 # Документи
 *.docx

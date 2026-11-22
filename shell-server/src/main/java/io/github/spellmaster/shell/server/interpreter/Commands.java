@@ -204,8 +204,12 @@ public final class Commands {
             }
             Instant start = fromDate != null ? fromDate.atStartOfDay(context.zone()).toInstant() : null;
             Instant end = toDate != null ? toDate.plusDays(1).atStartOfDay(context.zone()).toInstant() : null;
-            LogFilter filter = new LogFilter(start, end, types != null ? types.interpret(context) : Set.of(),
-                    limit != null ? limit.interpret(context) : LogFilter.DEFAULT_LIMIT);
+            int count = limit != null ? limit.interpret(context) : LogFilter.DEFAULT_LIMIT;
+            if (count > LogFilter.MAX_LIMIT) {
+                throw new CommandException(ErrorCode.INVALID_ARGUMENT, "За один запит можна переглянути не більше "
+                        + LogFilter.MAX_LIMIT + " записів журналу; уточніть період або тип операції");
+            }
+            LogFilter filter = new LogFilter(start, end, types != null ? types.interpret(context) : Set.of(), count);
             context.reply(new LogResponse(context.requestId(), context.log(filter)));
             return null;
         }

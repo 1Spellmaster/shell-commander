@@ -19,6 +19,9 @@ public record LogFilter(Instant from, Instant to, Set<OperationType> operations,
     /** Обмеження кількості записів за замовчуванням. */
     public static final int DEFAULT_LIMIT = 1_000;
 
+    /** Найбільше записів за один запит: більший перелік може не вміститися в повідомлення протоколу. */
+    public static final int MAX_LIMIT = 5_000;
+
     public LogFilter {
         operations = operations == null || operations.isEmpty()
                 ? Set.of() : Set.copyOf(EnumSet.copyOf(operations));

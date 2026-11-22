@@ -232,5 +232,9 @@ class CommandProcessorTest {
         assertTrue(r.entries().isEmpty());
         error("log -from 02.01.2026 -to 01.01.2026", null, ErrorCode.INVALID_ARGUMENT);
         error("log -type zip", null, ErrorCode.INVALID_ARGUMENT);
+        error("log -type \",\"", null, ErrorCode.INVALID_ARGUMENT);
+        error("log -to +999999999-12-31", null, ErrorCode.INVALID_ARGUMENT);
+        error("log -limit 5001", null, ErrorCode.INVALID_ARGUMENT);
+        assertInstanceOf(LogResponse.class, run("log -limit 5000"));
     }
 }

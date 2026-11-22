@@ -91,16 +91,24 @@ public final class Terms {
     public record DateTerm(String text) implements Expression<LocalDate> {
         private static final DateTimeFormatter DOTTED = DateTimeFormatter.ofPattern("d.M.uuuu")
                 .withResolverStyle(ResolverStyle.STRICT);
+        /** Наступна за датою доба ще має рік із чотирьох цифр: час у базі даних порівнюється як рядок. */
+        private static final int MAX_YEAR = 9998;
 
         @Override
         public LocalDate interpret(Context context) throws CommandException {
             String t = text.strip();
+            LocalDate date;
             try {
-                return t.contains("-") ? LocalDate.parse(t) : LocalDate.parse(t, DOTTED);
+                date = t.contains("-") ? LocalDate.parse(t) : LocalDate.parse(t, DOTTED);
             } catch (DateTimeParseException e) {
                 throw new CommandException(ErrorCode.INVALID_ARGUMENT,
                         "Некоректна дата «" + text + "» (формат дд.мм.рррр)");
             }
+            if (date.getYear() < 1 || date.getYear() > MAX_YEAR) {
+                throw new CommandException(ErrorCode.INVALID_ARGUMENT,
+                        "Рік у даті «" + text + "» має бути від 1 до " + MAX_YEAR);
+            }
+            return date;
         }
     }
 
@@ -124,6 +132,10 @@ public final class Terms {
                     default -> throw new CommandException(ErrorCode.INVALID_ARGUMENT,
                             "Невідомий тип операції «" + part.strip() + "» (copy, move, ren, del, mkdir, find)");
                 });
+            }
+            if (types.isEmpty()) {
+                throw new CommandException(ErrorCode.INVALID_ARGUMENT,
+                        "Не вказано жодного типу операції (copy, move, ren, del, mkdir, find)");
             }
             return types;
         }

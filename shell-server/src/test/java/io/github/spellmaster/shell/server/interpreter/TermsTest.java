@@ -44,6 +44,11 @@ class TermsTest {
         assertEquals(LocalDate.of(2026, 9, 1), new DateTerm("2026-09-01").interpret(null));
         assertThrows(CommandException.class, () -> new DateTerm("31.02.2026").interpret(null));
         assertThrows(CommandException.class, () -> new DateTerm("вчора").interpret(null));
+        assertEquals(LocalDate.of(9998, 12, 31), new DateTerm("31.12.9998").interpret(null));
+        // за цими межами час у базі даних уже не впорядковується як рядок
+        for (String date : new String[]{"31.12.9999", "+10000-01-01", "+999999999-12-31", "-0001-01-01"}) {
+            assertThrows(CommandException.class, () -> new DateTerm(date).interpret(null), date);
+        }
     }
 
     @Test

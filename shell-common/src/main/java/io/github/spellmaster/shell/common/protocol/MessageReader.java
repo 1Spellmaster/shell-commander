@@ -19,7 +19,7 @@ public final class MessageReader implements Closeable {
 
     private final Reader in;
     private final JsonCodec codec;
-    private final int maxLength;
+    private int maxLength;
 
     public MessageReader(InputStream in, JsonCodec codec) {
         this(in, codec, Protocol.MAX_MESSAGE_LENGTH);
@@ -29,6 +29,14 @@ public final class MessageReader implements Closeable {
         this.in = new BufferedReader(new InputStreamReader(in, Protocol.CHARSET));
         this.codec = codec;
         this.maxLength = maxLength;
+    }
+
+    /**
+     * Змінює межу довжини наступних повідомлень. Сервер тримає її малою, доки клієнт не ввійде:
+     * інакше кілька з'єднань без пароля зайняли б усю пам'ять недописаними рядками.
+     */
+    public void limitLength(int maxLength) {
+        this.maxLength = Math.min(maxLength, Protocol.MAX_MESSAGE_LENGTH);
     }
 
     /**

@@ -11,6 +11,7 @@ import io.github.spellmaster.shell.common.protocol.message.DirectoryResponse;
 import io.github.spellmaster.shell.common.protocol.message.DrivesResponse;
 import io.github.spellmaster.shell.common.protocol.message.ErrorResponse;
 import io.github.spellmaster.shell.common.protocol.message.FailureResponse;
+import io.github.spellmaster.shell.common.protocol.message.FailuresResponse;
 import io.github.spellmaster.shell.common.protocol.message.LogResponse;
 import io.github.spellmaster.shell.common.protocol.message.LoginRequest;
 import io.github.spellmaster.shell.common.protocol.message.LoginResponse;
@@ -41,6 +42,7 @@ public enum MessageType {
     PROGRESS("progress", ProgressResponse.class),
     CONFLICT("conflict", ConflictResponse.class),
     FAILURE("failure", FailureResponse.class),
+    FAILURES("failures", FailuresResponse.class),
     SEARCH_RESULTS("search-results", SearchResponse.class),
     OPERATION("operation", OperationResponse.class),
     LOG("log", LogResponse.class),

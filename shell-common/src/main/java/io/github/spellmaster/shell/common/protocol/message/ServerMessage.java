@@ -6,7 +6,7 @@ package io.github.spellmaster.shell.common.protocol.message;
  */
 public sealed interface ServerMessage extends Message
         permits LoginResponse, DirectoryResponse, DrivesResponse, ProgressResponse, ConflictResponse,
-        FailureResponse, SearchResponse, OperationResponse, LogResponse, BookmarksResponse, TextResponse, ErrorResponse {
+        FailureResponse, FailuresResponse, SearchResponse, OperationResponse, LogResponse, BookmarksResponse, TextResponse, ErrorResponse {
 
     /**
      * Номер запиту клієнта, якого стосується повідомлення;

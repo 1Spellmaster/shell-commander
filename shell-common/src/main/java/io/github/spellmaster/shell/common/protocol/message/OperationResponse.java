@@ -13,7 +13,8 @@ import java.util.Objects;
  * @param operation тип операції
  * @param state     кінцевий стан: завершена, завершена з помилкою або скасована
  * @param processed кількість оброблених (для пошуку — знайдених) об'єктів
- * @param failures  об'єкти, які не вдалося обробити
+ * @param failures  об'єкти, які не вдалося обробити; якщо перелік довгий — лише його остання частина
+ *                  (попередні надходять раніше в {@link FailuresResponse})
  * @param message   підсумок для користувача; може бути {@code null}
  */
 public record OperationResponse(long requestId, OperationType operation, OperationState state, long processed,

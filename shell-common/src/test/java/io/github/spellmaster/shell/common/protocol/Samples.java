@@ -20,6 +20,7 @@ import io.github.spellmaster.shell.common.protocol.message.ErrorCode;
 import io.github.spellmaster.shell.common.protocol.message.ErrorResponse;
 import io.github.spellmaster.shell.common.protocol.message.Failure;
 import io.github.spellmaster.shell.common.protocol.message.FailureResponse;
+import io.github.spellmaster.shell.common.protocol.message.FailuresResponse;
 import io.github.spellmaster.shell.common.protocol.message.LogResponse;
 import io.github.spellmaster.shell.common.protocol.message.LoginRequest;
 import io.github.spellmaster.shell.common.protocol.message.LoginResponse;
@@ -55,6 +56,8 @@ final class Samples {
                 new LoginResponse(1, "admin"),
                 new DirectoryResponse(2, "C:\\Документи", "C:\\", List.of(FILE, DIR)),
                 new DirectoryResponse(6, "D:\\", null, List.of()),
+                new DirectoryResponse(14, "D:\\", null, List.of(DIR), true),
+                new FailuresResponse(15, List.of(new Failure("C:\\pagefile.sys", "Немає доступу"))),
                 new DrivesResponse(7, List.of(
                         new DriveInfo("C:\\", "System", DriveType.FIXED, "NTFS", 500_107_862_016L, 123_456_789_000L, true),
                         new DriveInfo("E:\\", "", DriveType.CD_ROM, "", 0, 0, false))),

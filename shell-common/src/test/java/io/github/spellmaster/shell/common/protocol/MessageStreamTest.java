@@ -70,6 +70,26 @@ class MessageStreamTest {
     }
 
     @Test
+    void readerLimitCanBeRaisedAfterLogin() throws IOException {
+        String line = "{\"type\":\"command\",\"id\":1,\"command\":\"" + "x".repeat(200) + "\"}\n";
+        MessageReader reader = new MessageReader(input(line + line), codec);
+        reader.limitLength(100);
+        assertThrows(InvalidMessageException.class, reader::readClientMessage);
+        reader.limitLength(Protocol.MAX_MESSAGE_LENGTH);
+        assertEquals(1, reader.readClientMessage().id());
+    }
+
+    @Test
+    void messageOverLimitIsNotWritten() throws IOException {
+        ByteArrayOutputStream wire = new ByteArrayOutputStream();
+        MessageWriter writer = new MessageWriter(wire, codec, 100);
+        assertThrows(MessageTooLongException.class, () -> writer.write(new TextResponse(1, "x".repeat(200))));
+        assertEquals(0, wire.size(), "обрізаного рядка не лишилося");
+        writer.write(new TextResponse(2, "коротке"));
+        assertEquals(1, wire.toString(StandardCharsets.UTF_8).lines().count());
+    }
+
+    @Test
     void concurrentWritesDoNotMixLines() throws Exception {
         ByteArrayOutputStream wire = new ByteArrayOutputStream();
         MessageWriter writer = new MessageWriter(wire, codec);

@@ -5,8 +5,12 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.time.Duration;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 class NameMaskTest {
 
@@ -24,6 +28,12 @@ class NameMaskTest {
             "a+b(1).txt,   aab(1).txt,     false",
             "[x].log,      [x].log,        true",
             "[x].log,      x.log,          false",
+            "a*b*c,        aXbYbZc,        true",
+            "a*b*c,        aXbYbZ,         false",
+            "*ab,          aab,            true",
+            "report*,      report,         true",
+            "?.txt,        😀.txt,         true",
+            "ї*Є,          Її-файл-є,      true",
     })
     void matchesLikeWindows(String mask, String name, boolean expected) {
         assertEquals(expected, NameMask.of(mask).matches(name));
@@ -35,6 +45,14 @@ class NameMaskTest {
         assertEquals(true, mask.matches("Main.java"));
         assertEquals(true, mask.matches("README.md"));
         assertEquals(false, mask.matches("pom.xml"));
+    }
+
+    /** Порівняння не можна перервати, тож повільна маска зробила б пошук таким, що не скасовується. */
+    @Test
+    void maskWithManyStarsIsFast() {
+        NameMask mask = NameMask.of("*a".repeat(12) + "*b");
+        String name = "a".repeat(255);
+        assertTimeoutPreemptively(Duration.ofSeconds(2), () -> assertFalse(mask.matches(name)));
     }
 
     @ParameterizedTest

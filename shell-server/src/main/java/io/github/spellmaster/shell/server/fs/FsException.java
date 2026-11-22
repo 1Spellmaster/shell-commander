@@ -10,11 +10,22 @@ import java.nio.file.FileSystemException;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.NotDirectoryException;
 import java.nio.file.Path;
+import java.util.regex.Pattern;
 
 /**
  * Помилка роботи з файловою системою: код для клієнта й зрозуміле користувачу пояснення (НФВ-02).
  */
 public class FsException extends Exception {
+
+    // Для цих помилок Java не має окремих винятків, лише текст системи її мовою (англ., укр., рос.).
+    private static final Pattern NO_SPACE = Pattern.compile(
+            "not enough space|disk is full|no space left|недостатньо (вільного )?місця|бракує місця"
+                    + "|недостаточно (свободного )?места",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    private static final Pattern IN_USE = Pattern.compile(
+            "used by another process|another process has locked|іншим процесом|інший процес"
+                    + "|другим процессом|другой процесс",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
     private final ErrorCode code;
 
@@ -53,6 +64,12 @@ public class FsException extends Exception {
         }
         String reason = e instanceof FileSystemException fse && fse.getReason() != null
                 ? fse.getReason() : e.getMessage();
+        if (reason != null && NO_SPACE.matcher(reason).find()) {
+            return new FsException(ErrorCode.IO_ERROR, "Бракує місця на диску для " + p, e);
+        }
+        if (reason != null && IN_USE.matcher(reason).find()) {
+            return new FsException(ErrorCode.IO_ERROR, p + " використовується іншою програмою", e);
+        }
         return new FsException(ErrorCode.IO_ERROR, "Помилка доступу до " + p
                 + (reason == null || reason.isBlank() ? "" : ": " + reason.strip()), e);
     }

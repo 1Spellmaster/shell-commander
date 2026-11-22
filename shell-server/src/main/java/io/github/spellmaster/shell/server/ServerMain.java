@@ -20,6 +20,7 @@ import io.github.spellmaster.shell.server.security.PasswordHasher;
 import java.io.IOException;
 import java.io.PrintStream;
 import java.net.BindException;
+import java.nio.file.Path;
 
 /**
  * Точка входу серверного застосунку: читає ключі запуску й налаштування, відкриває
@@ -57,7 +58,8 @@ public final class ServerMain {
             if (cl.action() != CommandLine.Action.RUN) {
                 return new AccountCommands(accounts, PasswordReader.system(out), out).run(cl.action(), cl.login());
             }
-            ServerLogging.configure(config.database().resolveSibling(LOG_FILE), out);
+            Path logFile = config.database().resolveSibling(LOG_FILE);
+            ServerLogging.configure(logFile, out);
             JdbcOperationLogDao operationLog = new JdbcOperationLogDao(db);
             SessionOperations operations = new SessionOperations(operationLog);
             CommandProcessor commands = new CommandProcessor(new FileSystemService(), new JdbcBookmarkDao(db),
@@ -72,6 +74,7 @@ public final class ServerMain {
             Runtime.getRuntime().addShutdownHook(new Thread(() -> {
                 server.close();
                 operations.close();  // незавершені операції скасовуються й записують журнал
+                ServerLogging.append(logFile, "Роботу сервера завершено");
             }, "shell-shutdown"));
             server.awaitStop();
             return 0;

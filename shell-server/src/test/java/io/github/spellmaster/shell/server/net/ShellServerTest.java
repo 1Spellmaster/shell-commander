@@ -1,5 +1,6 @@
 package io.github.spellmaster.shell.server.net;
 
+import io.github.spellmaster.shell.common.protocol.Protocol;
 import io.github.spellmaster.shell.common.protocol.message.CancelRequest;
 import io.github.spellmaster.shell.common.protocol.message.ClientMessage;
 import io.github.spellmaster.shell.common.protocol.message.CommandRequest;
@@ -12,22 +13,34 @@ import io.github.spellmaster.shell.server.account.UserAccounts;
 import io.github.spellmaster.shell.server.dao.jdbc.JdbcUserDao;
 import io.github.spellmaster.shell.server.db.Database;
 import io.github.spellmaster.shell.server.security.PasswordHasher;
+import jdk.net.ExtendedSocketOptions;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.net.InetAddress;
+import java.net.Socket;
+import java.net.SocketException;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -197,6 +210,129 @@ class ShellServerTest {
         }
         assertEquals(0, server.connectionCount());
         assertEquals(1, closedSessions.size());
+    }
+
+    @Test
+    void longLineBeforeLoginIsRefusedButAcceptedAfter() throws IOException {
+        String text = "x".repeat(ClientConnection.MAX_LENGTH_BEFORE_LOGIN + 10);
+        try (TestClient c = new TestClient(server.port())) {
+            c.send(new CommandRequest(1, text));
+            assertEquals(ErrorCode.BAD_MESSAGE, assertInstanceOf(ErrorResponse.class, c.receive()).code());
+            assertInstanceOf(LoginResponse.class, c.login("admin", "secret1"));
+            c.send(new CommandRequest(9, text));
+            assertEquals(9, assertInstanceOf(TextResponse.class, c.receive()).requestId());
+        }
+    }
+
+    @Test
+    void answerToBadMessageDoesNotRepeatIt() throws IOException {
+        try (TestClient c = new TestClient(server.port())) {
+            c.sendRaw("{\"type\":\"" + "t".repeat(20_000) + "\"}");
+            assertTrue(assertInstanceOf(ErrorResponse.class, c.receive()).message().length() < 400);
+        }
+    }
+
+    @Test
+    void tooLongAnswerBecomesError() throws Exception {
+        try (ShellServer big = newServer((session, request) -> session.send(
+                new TextResponse(request.id(), "x".repeat(Protocol.MAX_MESSAGE_LENGTH))), Duration.ofSeconds(30));
+             TestClient c = new TestClient(big.port())) {
+            c.login("admin", "secret1");
+            c.send(new CommandRequest(5, "help"));
+            ErrorResponse error = assertInstanceOf(ErrorResponse.class, c.receive());
+            assertEquals(5, error.requestId());
+            assertTrue(error.message().contains("завелика"), error.message());
+        }
+    }
+
+    @Test
+    @Timeout(30)
+    void clientThatDoesNotReadIsDisconnected() throws Exception {
+        CountDownLatch released = new CountDownLatch(1);
+        String megabyte = "x".repeat(1 << 20);
+        RequestHandler flood = new RequestHandler() {
+            @Override
+            public void handle(Session session, ClientMessage request) throws IOException {
+                for (int i = 0; i < 256; i++) {
+                    session.send(new TextResponse(request.id(), megabyte));
+                }
+            }
+
+            @Override
+            public void sessionClosed(Session session) {
+                released.countDown();
+            }
+        };
+        try (ShellServer watched = newServer(flood, Duration.ofMillis(700));
+             TestClient c = new TestClient(watched.port())) {
+            c.login("admin", "secret1");
+            c.send(new CommandRequest(5, "flood"));  // відповідей не читаємо
+            assertTrue(released.await(15, TimeUnit.SECONDS), "сеанс клієнта, що не читає, завершено");
+        }
+    }
+
+    @Test
+    @Timeout(30)
+    void lostClientIsNotServerFailure() throws Exception {
+        List<LogRecord> severe = new CopyOnWriteArrayList<>();
+        Handler capture = new Handler() {
+            @Override
+            public void publish(LogRecord record) {
+                if (record.getLevel() == Level.SEVERE) {
+                    severe.add(record);
+                }
+            }
+
+            @Override
+            public void flush() {
+            }
+
+            @Override
+            public void close() {
+            }
+        };
+        CountDownLatch closed = new CountDownLatch(1);
+        RequestHandler goneClient = new RequestHandler() {
+            @Override
+            public void handle(Session session, ClientMessage request) {
+                throw new UncheckedIOException(new SocketException("Connection reset by peer"));
+            }
+
+            @Override
+            public void sessionClosed(Session session) {
+                closed.countDown();
+            }
+        };
+        Logger logger = Logger.getLogger(ClientConnection.class.getName());
+        logger.addHandler(capture);
+        try (ShellServer s = newServer(goneClient, Duration.ofSeconds(30)); TestClient c = new TestClient(s.port())) {
+            c.login("admin", "secret1");
+            c.send(new CommandRequest(5, "dir"));
+            assertTrue(closed.await(10, TimeUnit.SECONDS));
+            assertNull(c.receive(), "на розрив не відповідають");
+            assertEquals(List.of(), severe);
+        } finally {
+            logger.removeHandler(capture);
+        }
+    }
+
+    @Test
+    void connectionsCheckWhetherPeerIsAlive() throws IOException {
+        try (Socket socket = new Socket(InetAddress.getLoopbackAddress(), server.port())) {
+            ShellServer.configure(socket);
+            assertTrue(socket.getKeepAlive());
+            if (socket.supportedOptions().contains(ExtendedSocketOptions.TCP_KEEPIDLE)) {
+                assertEquals(60, socket.getOption(ExtendedSocketOptions.TCP_KEEPIDLE));
+            }
+        }
+    }
+
+    private ShellServer newServer(RequestHandler handler, Duration writeTimeout) throws IOException {
+        UserAccounts accounts = new UserAccounts(new JdbcUserDao(Database.open(dir.resolve("shell.db"))),
+                new PasswordHasher(1_000));
+        ShellServer s = new ShellServer(0, accounts, handler, writeTimeout);
+        s.start();
+        return s;
     }
 
     @Test

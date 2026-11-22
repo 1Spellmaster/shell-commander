@@ -14,8 +14,10 @@ import io.github.spellmaster.shell.server.account.UserAccounts;
 import io.github.spellmaster.shell.server.dao.User;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.Socket;
 import java.net.SocketException;
+import java.time.Duration;
 import java.util.Optional;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -28,6 +30,10 @@ final class ClientConnection implements Runnable {
 
     /** Після стількох невдалих спроб входу поспіль з'єднання закривається (захист від перебору паролів). */
     static final int MAX_FAILED_LOGINS = 5;
+    /** Межа довжини запиту до входу: довгий рядок від кого завгодно не має займати пам'ять сервера. */
+    static final int MAX_LENGTH_BEFORE_LOGIN = 64 * 1024;
+    /** Стільки символів причини повертається у відповіді на некоректне повідомлення. */
+    private static final int MAX_REASON = 300;
 
     private static final Logger LOG = Logger.getLogger(ClientConnection.class.getName());
 
@@ -37,7 +43,9 @@ final class ClientConnection implements Runnable {
     private final RequestHandler handler;
     private final JsonCodec codec;
     private final Runnable onClose;
+    private MessageReader reader;
     private MessageWriter writer;
+    private volatile WatchedOutput output;
     private volatile Session session;
     private int failedLogins;
 
@@ -54,15 +62,18 @@ final class ClientConnection implements Runnable {
     public void run() {
         LOG.info(() -> "Підключено клієнта " + remote);
         try (socket) {
-            MessageReader reader = new MessageReader(socket.getInputStream(), codec);
-            writer = new MessageWriter(socket.getOutputStream(), codec);
+            reader = new MessageReader(socket.getInputStream(), codec);
+            reader.limitLength(MAX_LENGTH_BEFORE_LOGIN);
+            output = new WatchedOutput(socket.getOutputStream());
+            writer = new MessageWriter(output, codec);
             while (true) {
                 ClientMessage message;
                 try {
                     message = reader.readClientMessage();
                 } catch (InvalidMessageException e) {
-                    LOG.warning(() -> "Некоректне повідомлення від " + remote + ": " + e.getMessage());
-                    writer.write(new ErrorResponse(Protocol.NO_REQUEST, ErrorCode.BAD_MESSAGE, e.getMessage()));
+                    String reason = brief(e.getMessage());  // у тексті може бути повторено весь запит
+                    LOG.warning(() -> "Некоректне повідомлення від " + remote + ": " + reason);
+                    writer.write(new ErrorResponse(Protocol.NO_REQUEST, ErrorCode.BAD_MESSAGE, reason));
                     continue;
                 }
                 if (message == null || !process(message)) {
@@ -74,11 +85,14 @@ final class ClientConnection implements Runnable {
         } catch (IOException e) {
             LOG.log(Level.WARNING, "Помилка з'єднання з " + remote, e);
         } finally {
-            if (session != null) {
-                handler.sessionClosed(session);
+            try {
+                if (session != null) {
+                    handler.sessionClosed(session);
+                }
+                LOG.info(() -> (session != null ? "Завершено " + session : "Відключено клієнта " + remote));
+            } finally {
+                onClose.run();
             }
-            LOG.info(() -> (session != null ? "Завершено " + session : "Відключено клієнта " + remote));
-            onClose.run();
         }
     }
 
@@ -94,6 +108,8 @@ final class ClientConnection implements Runnable {
         }
         try {
             handler.handle(session, message);
+        } catch (UncheckedIOException e) {
+            throw e.getCause();  // відповідь не надіслано, бо клієнт зник: це розрив, а не збій сервера
         } catch (RuntimeException e) {
             LOG.log(Level.SEVERE, "Помилка обробки запиту " + message.id() + " у " + session, e);
             writer.write(new ErrorResponse(message.id(), ErrorCode.INTERNAL_ERROR, null));
@@ -109,6 +125,7 @@ final class ClientConnection implements Runnable {
         Optional<User> user = accounts.authenticate(request.login(), request.password().toCharArray());
         if (user.isPresent()) {
             session = new Session(user.get(), remote, writer);
+            reader.limitLength(Protocol.MAX_MESSAGE_LENGTH);
             failedLogins = 0;
             writer.write(new LoginResponse(request.id(), user.get().login()));
             LOG.info(() -> "Вхід: " + session);
@@ -124,6 +141,22 @@ final class ClientConnection implements Runnable {
         }
         writer.write(new ErrorResponse(request.id(), ErrorCode.AUTH_FAILED, null));
         return true;
+    }
+
+    /**
+     * Закриває з'єднання, якщо клієнт не читає відповідей довше за вказаний час: запис обривається,
+     * сеанс завершується, і його операції скасовуються.
+     */
+    void closeIfStalled(Duration limit) {
+        WatchedOutput out = output;
+        if (out != null && !socket.isClosed() && out.stuckFor(limit)) {
+            LOG.warning(() -> "Клієнт " + remote + " не читає відповідей, з'єднання закрито");
+            close();
+        }
+    }
+
+    private static String brief(String text) {
+        return text == null || text.length() <= MAX_REASON ? text : text.substring(0, MAX_REASON) + "…";
     }
 
     /** Закриває з'єднання (під час зупинки сервера); потік обслуговування завершиться сам. */

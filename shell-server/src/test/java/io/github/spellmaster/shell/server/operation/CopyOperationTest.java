@@ -84,7 +84,8 @@ class CopyOperationTest {
         assertEquals("# Проєкт", read(dst.resolve("project/README.md")));
         assertTrue(Files.isDirectory(dst.resolve("project/empty")));
 
-        ProgressResponse first = f.progress().getFirst();
+        assertEquals(-1, f.progress().getFirst().totalItems(), "поки обсяг підраховується");
+        ProgressResponse first = f.progress().stream().filter(p -> p.totalItems() >= 0).findFirst().orElseThrow();
         assertEquals(5, first.totalItems());
         assertEquals(0, first.processedItems());
         assertEquals(r.processed(), f.progress().getLast().processedItems());

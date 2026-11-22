@@ -45,6 +45,18 @@ final class OperationFixture {
         }, Clock.systemUTC(), Duration.ZERO);
     }
 
+    /** Контекст, що скасовує операцію, щойно клієнт побачить перші скопійовані байти. */
+    OperationContext cancellingAfterFirstBytes(ConflictAction action) {
+        OperationContext[] self = new OperationContext[1];
+        self[0] = new OperationContext(7, 1, message -> {
+            messages.add(message);
+            if (message instanceof ProgressResponse p && p.processedBytes() > 0) {
+                self[0].cancel();
+            }
+        }, logDao, (source, existing) -> action, Clock.systemUTC(), Duration.ZERO);
+        return self[0];
+    }
+
     OperationContext context() {
         return context(ConflictAction.SKIP);
     }

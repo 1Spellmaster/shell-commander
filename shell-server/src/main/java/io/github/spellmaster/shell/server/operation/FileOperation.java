@@ -11,6 +11,7 @@ import io.github.spellmaster.shell.server.dao.LogRecord;
 import io.github.spellmaster.shell.server.fs.FsException;
 
 import java.io.IOException;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -44,6 +45,8 @@ public abstract class FileOperation {
     private final List<Failure> failures = new ArrayList<>();
     private long processedItems;
     private long processedBytes;
+    /** Байти файлу, який копіюється зараз: до підсумку потрапляють, лише коли файл записано повністю. */
+    private long partialBytes;
     private long skipped;
     private long skippedBytes;
     private long totalItems = -1;
@@ -119,15 +122,26 @@ public abstract class FileOperation {
 
     /** Об'єкт оброблено. */
     protected final void processed(Path path, long bytes) {
-        processedItems++;
+        processed(path, 1, bytes);
+    }
+
+    /** Оброблено одразу кілька об'єктів (каталог, перейменований разом із вмістом). */
+    protected final void processed(Path path, long items, long bytes) {
+        partialBytes = 0;
+        processedItems += items;
         processedBytes += bytes;
         progress(path, false);
     }
 
     /** Частину файлу скопійовано (для великих файлів хід виконання показується всередині файлу). */
-    protected final void processedBytes(Path path, long bytes) {
-        processedBytes += bytes;
+    protected final void copiedPart(Path path, long bytes) {
+        partialBytes += bytes;
         progress(path, false);
+    }
+
+    /** Копіювання файлу перервано: його частина не вважається обробленою. */
+    protected final void discardPart() {
+        partialBytes = 0;
     }
 
     /** Об'єкт пропущено (конфлікт імен, вибрано «Пропустити»). */
@@ -141,10 +155,11 @@ public abstract class FileOperation {
 
     /** Об'єкт не вдалося обробити: запис до переліку з поясненням українською. */
     protected final void fail(Path path, IOException e) {
-        failures.add(new Failure(path.toString(), FsException.from(e, path).getMessage()));
+        fail(path, FsException.from(e, path).getMessage());
     }
 
     protected final void fail(Path path, String reason) {
+        discardPart();
         failures.add(new Failure(path.toString(), reason));
     }
 
@@ -169,10 +184,6 @@ public abstract class FileOperation {
         return processedBytes - skippedBytes;
     }
 
-    protected final boolean hasFailures() {
-        return !failures.isEmpty();
-    }
-
     /** Чи є серед необроблених об'єктів вкладені в каталог. */
     protected final boolean failedInside(Path dir) {
         String prefix = dir + java.io.File.separator;
@@ -185,101 +196,89 @@ public abstract class FileOperation {
         if (force || !now.isBefore(lastProgress.plus(context.progressInterval()))) {
             lastProgress = now;
             context.send(new ProgressResponse(context.requestId(), current == null ? null : current.toString(),
-                    processedItems, totalItems, processedBytes, totalBytes));
+                    processedItems, totalItems, processedBytes + partialBytes, totalBytes));
         }
-    }
-
-    /** Розв'язує конфлікт імен через контекст. */
-    protected final ConflictAction resolveConflict(Path source, Path existing) {
-        return context.resolve(info(source), info(existing));
     }
 
     /**
-     * Видаляє файл або каталог разом із вмістом. Файли «лише для читання» теж видаляються.
-     * Недоступні об'єкти потрапляють до переліку необроблених, решта видаляється (НФВ-02).
+     * Місце запису об'єкта.
      *
-     * @param count враховувати видалені об'єкти як оброблені (для операції видалення)
+     * @param path    повний шлях
+     * @param replace користувач дозволив замінити наявний файл
      */
-    protected final void deleteTree(Path root, boolean count) {
-        try {
-            Files.walkFileTree(root, new SimpleFileVisitor<>() {
-                @Override
-                public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
-                    if (cancelled()) {
-                        return FileVisitResult.TERMINATE;
-                    }
-                    try {
-                        deleteOne(file);
-                        if (count) {
-                            processed(file, attrs.size());
-                        }
-                    } catch (IOException e) {
-                        fail(file, e);
-                    }
-                    return FileVisitResult.CONTINUE;
-                }
-
-                @Override
-                public FileVisitResult visitFileFailed(Path file, IOException e) {
-                    fail(file, e);
-                    return FileVisitResult.CONTINUE;
-                }
-
-                @Override
-                public FileVisitResult postVisitDirectory(Path dir, IOException e) {
-                    if (cancelled()) {
-                        return FileVisitResult.TERMINATE;
-                    }
-                    try {
-                        deleteOne(dir);
-                        if (count) {
-                            processed(dir, 0);
-                        }
-                    } catch (IOException ex) {
-                        if (!failedInside(dir)) {  // каталог не порожній через уже названі об'єкти
-                            fail(dir, ex);
-                        }
-                    }
-                    return FileVisitResult.CONTINUE;
-                }
-            });
-        } catch (IOException e) {
-            fail(root, e);
-        }
+    protected record Destination(Path path, boolean replace) {
     }
 
-    private static void deleteOne(Path path) throws IOException {
-        try {
-            Files.delete(path);
-        } catch (java.nio.file.AccessDeniedException e) {
-            // у Windows файл «лише для читання» не видаляється, доки не зняти цей атрибут
-            if (path.getFileSystem().supportedFileAttributeViews().contains("dos")
-                    && Boolean.TRUE.equals(Files.getAttribute(path, "dos:readonly", LinkOption.NOFOLLOW_LINKS))) {
-                Files.setAttribute(path, "dos:readonly", false, LinkOption.NOFOLLOW_LINKS);
-                Files.delete(path);
-            } else {
-                throw e;
+    /**
+     * Визначає, куди записати об'єкт, розв'язуючи конфлікт імен (ФВ-07, ФВ-08).
+     *
+     * @return місце запису або {@code null}, якщо записувати не треба: об'єкт пропущено,
+     *         замінити його не можна або операцію скасовано
+     */
+    protected final Destination destination(Path source, Path dest, boolean sourceIsDirectory) {
+        if (!Files.exists(dest, LinkOption.NOFOLLOW_LINKS)) {
+            return new Destination(dest, false);
+        }
+        ConflictAction action = context.resolve(info(source), info(dest));
+        if (action == null) {
+            context.cancel();
+            return null;
+        }
+        return switch (action) {
+            case SKIP -> {
+                long[] m = measure(source);
+                skipped(source, m[0], m[1]);
+                yield null;
             }
-        }
+            case RENAME -> new Destination(uniqueName(dest, sourceIsDirectory), false);
+            case REPLACE -> replaceable(source, dest, sourceIsDirectory) ? new Destination(dest, true) : null;
+        };
     }
 
-    // ------------------------------------------------------------------ допоміжні статичні методи
+    private boolean replaceable(Path source, Path dest, boolean sourceIsDirectory) {
+        if (sourceIsDirectory || Files.isDirectory(dest) || Files.isDirectory(dest, LinkOption.NOFOLLOW_LINKS)) {
+            fail(source, "«" + dest + "» не можна замінити: заміна можлива лише файлу файлом");
+            return false;
+        }
+        try {
+            // інший запис шляху (посилання, коротке ім'я) може вказувати на саме джерело
+            if (Files.isSameFile(source, dest)) {
+                fail(source, "Не можна замінити файл самим собою");
+                return false;
+            }
+        } catch (IOException e) {
+            fail(source, e);
+            return false;
+        }
+        return true;
+    }
 
-    /** Кількість об'єктів і байтів у файлі або дереві каталогу (недоступні частини пропускаються). */
-    protected static long[] measure(Path path) {
+    /**
+     * Кількість об'єктів і байтів у файлі або дереві каталогу. Недоступні частини пропускаються,
+     * посилання на каталог рахується як один об'єкт, скасування перериває підрахунок.
+     */
+    protected long[] measure(Path path) {
         long[] total = new long[2];
         try {
             Files.walkFileTree(path, new SimpleFileVisitor<>() {
                 @Override
                 public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) {
                     total[0]++;
-                    return FileVisitResult.CONTINUE;
+                    if (cancelled()) {
+                        return FileVisitResult.TERMINATE;
+                    }
+                    progress(dir, false);
+                    return isLink(dir, attrs) ? FileVisitResult.SKIP_SUBTREE : FileVisitResult.CONTINUE;
                 }
 
                 @Override
                 public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
                     total[0]++;
                     total[1] += attrs.size();
+                    if (cancelled()) {
+                        return FileVisitResult.TERMINATE;
+                    }
+                    progress(file, false);
                     return FileVisitResult.CONTINUE;
                 }
 
@@ -295,6 +294,46 @@ public abstract class FileOperation {
         return total;
     }
 
+    /**
+     * Чи є об'єкт посиланням. {@code Files.walkFileTree} заходить у з'єднання каталогів Windows
+     * (junction) як у звичайні каталоги, тому обхід має зупинятися на них сам: інакше видалення
+     * каталогу з посиланням стерло б вміст того каталогу, на який воно вказує.
+     */
+    protected static boolean isLink(Path path, BasicFileAttributes attrs) {
+        if (attrs.isSymbolicLink()) {
+            return true;
+        }
+        if (!attrs.isDirectory() || !attrs.isOther() || path.getParent() == null) {
+            return false;
+        }
+        try {
+            // каталоги хмарних сховищ теж мають точку повторного аналізу, але нікуди не перенаправляють
+            Path itself = path.getParent().toRealPath()
+                    .resolve(path.toRealPath(LinkOption.NOFOLLOW_LINKS).getFileName());
+            return !path.toRealPath().equals(itself);
+        } catch (IOException e) {
+            return true;  // ціль недоступна: безпечніше вважати посиланням
+        }
+    }
+
+    /** Видаляє один об'єкт (посилання — без того, на що воно вказує); атрибут «лише для читання» знімається. */
+    protected static void deleteOne(Path path) throws IOException {
+        try {
+            Files.delete(path);
+        } catch (AccessDeniedException e) {
+            // у Windows файл «лише для читання» не видаляється, доки не зняти цей атрибут
+            if (path.getFileSystem().supportedFileAttributeViews().contains("dos")
+                    && Boolean.TRUE.equals(Files.getAttribute(path, "dos:readonly", LinkOption.NOFOLLOW_LINKS))) {
+                Files.setAttribute(path, "dos:readonly", false, LinkOption.NOFOLLOW_LINKS);
+                Files.delete(path);
+            } else {
+                throw e;
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ допоміжні статичні методи
+
     /** Відомості про об'єкт для повідомлення про конфлікт. */
     protected static FileInfo info(Path path) {
         try {
@@ -307,10 +346,10 @@ public abstract class FileOperation {
     }
 
     /** Вільне ім'я в тому самому каталозі: «звіт.txt» → «звіт (2).txt», «звіт (3).txt»… */
-    protected static Path uniqueName(Path path) {
+    protected static Path uniqueName(Path path, boolean directory) {
         String name = path.getFileName().toString();
         int dot = name.lastIndexOf('.');
-        boolean hasExt = dot > 0 && !Files.isDirectory(path);
+        boolean hasExt = dot > 0 && !directory;
         String base = hasExt ? name.substring(0, dot) : name;
         String ext = hasExt ? name.substring(dot) : "";
         for (int i = 2; ; i++) {

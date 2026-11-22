@@ -1,11 +1,13 @@
 package io.github.spellmaster.shell.server.operation;
 
-import io.github.spellmaster.shell.common.protocol.message.ConflictAction;
 import io.github.spellmaster.shell.common.protocol.message.ErrorCode;
+import io.github.spellmaster.shell.server.fs.FsException;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.file.CopyOption;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -15,6 +17,7 @@ import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.List;
+import java.util.UUID;
 
 /**
  * Спільна частина копіювання й переміщення: перевірка джерел і каталогу призначення,
@@ -23,6 +26,11 @@ import java.util.List;
 abstract class TransferOperation extends FileOperation {
 
     private static final int BUFFER = 1 << 20;
+    private static final String TEMP_PREFIX = "~shell-";
+    private static final String TEMP_SUFFIX = ".part";
+
+    /** Посилання на каталог не копіюється: його вміст належить іншому каталогу, а обхід міг би зациклитися. */
+    protected static final String LINK_NOT_COPIED = "Посилання на каталог не копіюється";
 
     protected final List<Path> sources;
     protected final Path target;
@@ -49,13 +57,17 @@ abstract class TransferOperation extends FileOperation {
             if (s.getParent() == null) {
                 throw new OperationException(ErrorCode.INVALID_ARGUMENT, "Не можна " + verb() + " весь диск " + s);
             }
-            if (s.getParent().equals(target)) {
-                throw new OperationException(ErrorCode.INVALID_ARGUMENT,
-                        "«" + s.getFileName() + "» уже знаходиться в каталозі «" + target + "»");
-            }
-            if (Files.isDirectory(s) && target.startsWith(s)) {
-                throw new OperationException(ErrorCode.INVALID_ARGUMENT,
-                        "Не можна " + verb() + " каталог «" + s + "» у самого себе");
+            try {
+                if (Files.isSameFile(s.getParent(), target)) {
+                    throw new OperationException(ErrorCode.INVALID_ARGUMENT,
+                            "«" + s.getFileName() + "» уже знаходиться в каталозі «" + target + "»");
+                }
+                if (Files.isDirectory(s) && (target.startsWith(s) || within(target, s))) {
+                    throw new OperationException(ErrorCode.INVALID_ARGUMENT, intoItself(s));
+                }
+            } catch (IOException e) {
+                FsException explained = FsException.from(e, s);
+                throw new OperationException(explained.code(), explained.getMessage());
             }
         }
     }
@@ -88,7 +100,7 @@ abstract class TransferOperation extends FileOperation {
 
     /**
      * Копіює файл або дерево каталогу {@code source} у {@code dest} (повний шлях нового об'єкта).
-     * Каталоги з однаковими іменами об'єднуються, конфлікти файлів розв'язуються через контекст.
+     * Каталоги з однаковими іменами об'єднуються, решта збігів імен — конфлікти.
      */
     protected final void copyTree(Path source, Path dest) {
         if (!Files.isDirectory(source, LinkOption.NOFOLLOW_LINKS)) {
@@ -102,13 +114,24 @@ abstract class TransferOperation extends FileOperation {
                     if (cancelled()) {
                         return FileVisitResult.TERMINATE;
                     }
+                    if (isLink(dir, attrs)) {
+                        fail(dir, LINK_NOT_COPIED);
+                        return FileVisitResult.SKIP_SUBTREE;
+                    }
                     Path d = dest.resolve(source.relativize(dir).toString());
                     try {
                         if (Files.isDirectory(d)) {
+                            if (within(d, source)) {
+                                fail(dir, intoItself(dir));
+                                return FileVisitResult.SKIP_SUBTREE;
+                            }
                             processed(dir, 0);  // однойменний каталог: об'єднання вмісту
                         } else if (Files.exists(d, LinkOption.NOFOLLOW_LINKS)) {
-                            fail(dir, "У каталозі призначення вже є файл «" + d.getFileName() + "»");
-                            return FileVisitResult.SKIP_SUBTREE;
+                            Destination to = destination(dir, d, true);
+                            if (to != null) {
+                                copyTree(dir, to.path());  // каталог дістав інше ім'я
+                            }
+                            return cancelled() ? FileVisitResult.TERMINATE : FileVisitResult.SKIP_SUBTREE;
                         } else {
                             Files.createDirectory(d);
                             processed(dir, 0);
@@ -137,6 +160,9 @@ abstract class TransferOperation extends FileOperation {
 
                 @Override
                 public FileVisitResult postVisitDirectory(Path dir, IOException e) {
+                    if (e != null) {
+                        fail(dir, e);
+                    }
                     try {
                         Path d = dest.resolve(source.relativize(dir).toString());
                         if (Files.isDirectory(d)) {
@@ -153,82 +179,82 @@ abstract class TransferOperation extends FileOperation {
         }
     }
 
-    /** Копіює один файл частинами по 1 МБ: хід виконання видно й усередині великого файлу, скасування — теж. */
-    protected final void copyFile(Path source, Path dest) {
-        long size;
-        try {
-            size = Files.size(source);
-        } catch (IOException e) {
-            fail(source, e);
+    private void copyFile(Path source, Path dest) {
+        Destination to = destination(source, dest, false);
+        if (to == null) {
             return;
         }
-        Path to = dest;
-        boolean replace = false;
-        if (Files.exists(to, LinkOption.NOFOLLOW_LINKS)) {
-            ConflictAction action = resolveConflict(source, to);
-            if (action == null) {
-                context.cancel();
-                return;
-            }
-            switch (action) {
-                case SKIP -> {
-                    skipped(source, 1, size);
-                    return;
-                }
-                case RENAME -> to = uniqueName(to);
-                case REPLACE -> {
-                    if (Files.isDirectory(to)) {
-                        fail(source, "У каталозі призначення вже є каталог «" + to.getFileName() + "»");
-                        return;
-                    }
-                    replace = true;
-                }
-            }
+        long copied = copyContent(source, to);
+        if (copied >= 0) {
+            processed(source, copied);
         }
-        long done = 0;
-        try (InputStream in = Files.newInputStream(source);
-             OutputStream out = replace
-                     ? Files.newOutputStream(to, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING,
-                     StandardOpenOption.WRITE)
-                     : Files.newOutputStream(to, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
-            byte[] buffer = new byte[BUFFER];
-            int n;
-            while ((n = in.read(buffer)) > 0) {
-                out.write(buffer, 0, n);
-                done += n;
-                if (cancelled()) {
-                    break;
-                }
-                if (size > BUFFER) {
-                    processedBytes(source, n);
-                }
-            }
-        } catch (IOException e) {
-            fail(source, e);
-            deleteQuietly(to, replace);
-            return;
-        }
-        if (cancelled() && done < size) {
-            deleteQuietly(to, false);  // недокопійований файл не лишаємо
-            return;
-        }
-        try {
-            Files.setLastModifiedTime(to, Files.getLastModifiedTime(source));
-        } catch (IOException ignored) {
-            // вміст скопійовано; час зміни не є критичним
-        }
-        processed(source, size > BUFFER ? 0 : size);
     }
 
-    private static void deleteQuietly(Path path, boolean keep) {
-        if (keep) {
-            return;
+    /**
+     * Копіює вміст файлу частинами по 1 МБ у тимчасовий файл поруч із призначенням і лише потім
+     * дає йому остаточне ім'я. Тому після скасування чи помилки не лишається обрізаного файлу,
+     * а файл, який мали замінити, лишається цілим.
+     *
+     * @return скопійовані байти або -1, якщо файл не записано
+     */
+    protected final long copyContent(Path source, Destination to) {
+        Path temp = to.path().resolveSibling(TEMP_PREFIX + UUID.randomUUID() + TEMP_SUFFIX);
+        boolean written = false;
+        try {
+            long size = Files.size(source);
+            long done = 0;
+            try (InputStream in = Files.newInputStream(source);
+                 OutputStream out = Files.newOutputStream(temp, StandardOpenOption.CREATE_NEW,
+                         StandardOpenOption.WRITE)) {
+                byte[] buffer = new byte[BUFFER];
+                int n;
+                while ((n = in.read(buffer)) > 0) {
+                    out.write(buffer, 0, n);
+                    done += n;
+                    copiedPart(source, n);
+                    if (cancelled() && done < size) {
+                        discardPart();
+                        return -1;
+                    }
+                }
+            }
+            try {
+                Files.setLastModifiedTime(temp, Files.getLastModifiedTime(source));
+            } catch (IOException ignored) {
+                // вміст скопійовано; час зміни не є критичним
+            }
+            Files.move(temp, to.path(), replaceOptions(to.replace()));
+            written = true;
+            return done;
+        } catch (FileAlreadyExistsException e) {
+            fail(source, "«" + to.path() + "» з’явився, поки файл копіювався; його не замінено");
+            return -1;
+        } catch (IOException e) {
+            fail(source, e);
+            return -1;
+        } finally {
+            if (!written) {
+                deleteQuietly(temp);
+            }
         }
+    }
+
+    private static void deleteQuietly(Path path) {
         try {
             Files.deleteIfExists(path);
         } catch (IOException ignored) {
             // залишок недокопійованого файлу
         }
+    }
+
+    /** Чи лежить {@code path} у {@code root} або збігається з ним (з урахуванням посилань). */
+    protected static boolean within(Path path, Path root) throws IOException {
+        return path.toRealPath().startsWith(root.toRealPath());
+    }
+
+    /** Пояснення для каталогу, який довелося б записати всередину нього самого. */
+    protected final String intoItself(Path dir) {
+        return "Не можна " + verb() + " каталог «" + dir + "» у самого себе";
     }
 
     /** Перевіряє, чи джерело й каталог призначення на одному диску (тоді переміщення — просте перейменування). */
@@ -240,8 +266,13 @@ abstract class TransferOperation extends FileOperation {
         }
     }
 
-    /** Варіант із застосуванням опції заміни (для переміщення файлу поверх наявного). */
-    protected static StandardCopyOption[] replaceOptions(boolean replace) {
-        return replace ? new StandardCopyOption[]{StandardCopyOption.REPLACE_EXISTING} : new StandardCopyOption[0];
+    /**
+     * Параметри переміщення файлу на його місце. Заміна атомарна: звичайний {@code Files.move}
+     * у Windows спершу видаляє наявний файл і лише потім переміщує, тож у разі збою він зник би.
+     */
+    protected static CopyOption[] replaceOptions(boolean replace) {
+        return replace
+                ? new CopyOption[]{StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE}
+                : new CopyOption[0];
     }
 }

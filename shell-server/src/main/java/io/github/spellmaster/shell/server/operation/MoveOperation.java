@@ -2,13 +2,19 @@ package io.github.spellmaster.shell.server.operation;
 
 import io.github.spellmaster.shell.common.model.OperationState;
 import io.github.spellmaster.shell.common.model.OperationType;
-import io.github.spellmaster.shell.common.protocol.message.ConflictAction;
+import io.github.spellmaster.shell.server.fs.FsException;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.DirectoryNotEmptyException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.nio.file.attribute.FileTime;
 import java.util.List;
+import java.util.stream.Stream;
 
 /**
  * Переміщення файлів і каталогів (ФВ-08). У межах одного диска об'єкт просто перейменовується
@@ -32,57 +38,118 @@ public final class MoveOperation extends TransferOperation {
 
     @Override
     protected void process(Path source) {
-        Path dest = target.resolve(source.getFileName().toString());
-        boolean replace = false;
-        if (Files.exists(dest, LinkOption.NOFOLLOW_LINKS)) {
-            boolean bothDirs = Files.isDirectory(source) && Files.isDirectory(dest);
-            if (bothDirs) {
-                moveByCopy(source, dest);  // однойменні каталоги об'єднуються
-                return;
-            }
-            ConflictAction action = resolveConflict(source, dest);
-            if (action == null) {
-                context.cancel();
-                return;
-            }
-            switch (action) {
-                case SKIP -> {
-                    long[] m = measure(source);
-                    skipped(source, m[0], m[1]);
-                    return;
-                }
-                case RENAME -> dest = uniqueName(dest);
-                case REPLACE -> {
-                    if (Files.isDirectory(dest) || Files.isDirectory(source)) {
-                        fail(source, "Файл і каталог з однаковим іменем не можна замінити один одним");
-                        return;
-                    }
-                    replace = true;
-                }
-            }
+        moveOne(source, target.resolve(source.getFileName().toString()));
+    }
+
+    /**
+     * Переміщує один об'єкт. Однойменні каталоги об'єднуються поелементно, тому після скасування
+     * кожен об'єкт є або в джерелі, або в призначенні, а не в обох місцях (ФВ-16).
+     */
+    private void moveOne(Path source, Path dest) {
+        if (cancelled()) {
+            return;
         }
-        if (sameStore(source, target)) {
-            long[] m = measure(source);
+        BasicFileAttributes attrs;
+        try {
+            attrs = Files.readAttributes(source, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+        } catch (IOException e) {
+            fail(source, e);
+            return;
+        }
+        boolean link = isLink(source, attrs);
+        boolean tree = attrs.isDirectory() && !link;
+        if (tree && Files.isDirectory(dest)) {
+            moveContent(source, dest);
+            return;
+        }
+        Destination to = destination(source, dest, attrs.isDirectory());
+        if (to == null || cancelled()) {
+            return;
+        }
+        if (sameStore(source.getParent(), to.path().getParent()) && renamed(source, to)) {
+            return;
+        }
+        // інший диск: копія, а після неї — видалення джерела
+        if (tree) {
             try {
-                Files.move(source, dest, replaceOptions(replace));
-                for (long i = 0; i < m[0]; i++) {
-                    processed(source, i == 0 ? m[1] : 0);
-                }
+                Files.createDirectory(to.path());
             } catch (IOException e) {
                 fail(source, e);
+                return;
             }
+            moveContent(source, to.path());
+        } else if (link && Files.isDirectory(source)) {
+            fail(source, LINK_NOT_COPIED);
         } else {
-            moveByCopy(source, dest);
+            long copied = copyContent(source, to);
+            if (copied < 0) {
+                return;
+            }
+            try {
+                deleteOne(source);
+                processed(source, copied);
+            } catch (IOException e) {
+                fail(source, "Скопійовано, але не видалено з джерела: " + FsException.from(e, source).getMessage());
+            }
         }
     }
 
-    /** Переміщення між дисками: копіювання, а потім видалення джерела, якщо все скопійовано. */
-    private void moveByCopy(Path source, Path dest) {
-        boolean hadFailures = hasFailures();
-        long skippedBefore = skippedItems();
-        copyTree(source, dest);
-        if (!cancelled() && hadFailures == hasFailures() && skippedBefore == skippedItems()) {
-            deleteTree(source, false);
+    /** @return {@code false}, якщо перейменувати не можна і треба копіювати */
+    private boolean renamed(Path source, Destination to) {
+        long[] m = measure(source);
+        if (cancelled()) {
+            return true;
+        }
+        try {
+            Files.move(source, to.path(), replaceOptions(to.replace()));
+            processed(source, m[0], m[1]);
+        } catch (AtomicMoveNotSupportedException e) {
+            return false;
+        } catch (IOException e) {
+            fail(source, e);
+        }
+        return true;
+    }
+
+    /** Переміщує вміст каталогу в наявний каталог і прибирає джерело, якщо воно спорожніло. */
+    private void moveContent(Path source, Path dest) {
+        FileTime time;
+        List<Path> children;
+        try (Stream<Path> entries = Files.list(source)) {
+            if (within(dest, source)) {
+                fail(source, intoItself(source));
+                return;
+            }
+            time = Files.getLastModifiedTime(source);  // після вилучення вмісту час джерела зміниться
+            children = entries.toList();
+        } catch (IOException e) {
+            fail(source, e);
+            return;
+        } catch (UncheckedIOException e) {
+            fail(source, e.getCause());
+            return;
+        }
+        processed(source, 0);
+        for (Path child : children) {
+            if (cancelled()) {
+                return;
+            }
+            moveOne(child, dest.resolve(child.getFileName().toString()));
+        }
+        if (cancelled()) {
+            return;
+        }
+        try {
+            Files.setLastModifiedTime(dest, time);
+        } catch (IOException ignored) {
+            // час зміни каталогу не є критичним
+        }
+        try {
+            deleteOne(source);
+        } catch (DirectoryNotEmptyException ignored) {
+            // у джерелі лишилися пропущені або необроблені об'єкти
+        } catch (IOException e) {
+            fail(source, e);
         }
     }
 

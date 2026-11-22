@@ -108,6 +108,9 @@ abstract class TransferOperation extends FileOperation {
      * Каталоги з однаковими іменами об'єднуються, решта збігів імен — конфлікти.
      */
     protected final void copyTree(Path source, Path dest) {
+        if (refusedAlias(source)) {
+            return;
+        }
         if (!Files.isDirectory(source, LinkOption.NOFOLLOW_LINKS)) {
             copyFile(source, dest);
             return;
@@ -118,6 +121,9 @@ abstract class TransferOperation extends FileOperation {
                 public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) {
                     if (cancelled()) {
                         return FileVisitResult.TERMINATE;
+                    }
+                    if (refusedAlias(dir)) {
+                        return cancelled() ? FileVisitResult.TERMINATE : FileVisitResult.SKIP_SUBTREE;
                     }
                     if (isLink(dir, attrs)) {
                         fail(dir, LINK_NOT_COPIED);
@@ -138,7 +144,7 @@ abstract class TransferOperation extends FileOperation {
                             }
                             return cancelled() ? FileVisitResult.TERMINATE : FileVisitResult.SKIP_SUBTREE;
                         } else {
-                            Files.createDirectory(d);
+                            createOrJoin(d);
                             processed(dir, 0);
                         }
                     } catch (IOException e) {
@@ -153,7 +159,9 @@ abstract class TransferOperation extends FileOperation {
                     if (cancelled()) {
                         return FileVisitResult.TERMINATE;
                     }
-                    copyFile(file, dest.resolve(source.relativize(file).toString()));
+                    if (!refusedAlias(file)) {
+                        copyFile(file, dest.resolve(source.relativize(file).toString()));
+                    }
                     return cancelled() ? FileVisitResult.TERMINATE : FileVisitResult.CONTINUE;
                 }
 
@@ -162,7 +170,9 @@ abstract class TransferOperation extends FileOperation {
                     if (cancelled()) {
                         return FileVisitResult.TERMINATE;
                     }
-                    fail(file, e);
+                    if (!refusedAlias(file)) {
+                        fail(file, e);
+                    }
                     return cancelled() ? FileVisitResult.TERMINATE : FileVisitResult.CONTINUE;
                 }
 
@@ -187,6 +197,20 @@ abstract class TransferOperation extends FileOperation {
             });
         } catch (IOException e) {
             fail(source, e);
+        }
+    }
+
+    /**
+     * Створює каталог призначення. Якщо його тим часом створив інший клієнт, вміст об'єднується,
+     * як з каталогом, що вже був: інакше все піддерево лишилося б нескопійованим.
+     */
+    protected static void createOrJoin(Path dir) throws IOException {
+        try {
+            Files.createDirectory(dir);
+        } catch (FileAlreadyExistsException e) {
+            if (!Files.isDirectory(dir)) {
+                throw e;
+            }
         }
     }
 

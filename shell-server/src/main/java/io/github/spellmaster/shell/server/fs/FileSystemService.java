@@ -20,6 +20,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Доступ до файлової системи сервера засобами Java NIO: перелік дисків (ФВ-04),
@@ -66,9 +67,10 @@ public final class FileSystemService {
     }
 
     /**
-     * Перетворює текст на повний нормалізований шлях.
+     * Перетворює текст на повний нормалізований шлях. Текст береться дослівно, разом із пробілами.
      *
-     * @throws FsException якщо шлях порожній, некоректний або неповний (без диска)
+     * @throws FsException якщо шлях порожній, некоректний, неповний (без диска) або Windows
+     *                     сприйняла б його як шлях до іншого об'єкта ({@link PathNames})
      */
     public Path path(String text) throws FsException {
         if (text == null || text.isBlank()) {
@@ -76,15 +78,20 @@ public final class FileSystemService {
         }
         Path path;
         try {
-            path = fileSystem.getPath(text.strip());
+            path = fileSystem.getPath(text);
         } catch (InvalidPathException e) {
-            throw new FsException(ErrorCode.INVALID_ARGUMENT, "Некоректний шлях «" + text.strip() + "»", e);
+            throw new FsException(ErrorCode.INVALID_ARGUMENT, "Некоректний шлях «" + text + "»", e);
         }
         if (!path.isAbsolute()) {
             throw new FsException(ErrorCode.INVALID_ARGUMENT,
-                    "Шлях «" + text.strip() + "» має бути повним (починатися з диска)");
+                    "Шлях «" + text + "» має бути повним (починатися з диска)");
         }
-        return path.normalize();
+        Path normal = path.normalize();
+        Optional<String> alias = PathNames.aliasIn(normal);
+        if (alias.isPresent()) {
+            throw new FsException(ErrorCode.INVALID_ARGUMENT, PathNames.explanation(alias.get()));
+        }
+        return normal;
     }
 
     /**

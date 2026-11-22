@@ -12,6 +12,7 @@ import io.github.spellmaster.shell.common.protocol.message.OperationResponse;
 import io.github.spellmaster.shell.common.protocol.message.ProgressResponse;
 import io.github.spellmaster.shell.server.dao.LogRecord;
 import io.github.spellmaster.shell.server.fs.FsException;
+import io.github.spellmaster.shell.server.fs.PathNames;
 import io.github.spellmaster.shell.server.operation.state.OperationLifecycle;
 
 import java.io.IOException;
@@ -214,6 +215,19 @@ public abstract class FileOperation {
         }
     }
 
+    /**
+     * Об'єкт з іменем, яке Windows сприйняла б як інше ({@link PathNames}), не обробляється.
+     *
+     * @return {@code true}, якщо це такий об'єкт; його вже записано до необроблених
+     */
+    protected final boolean refusedAlias(Path path) {
+        if (!PathNames.isAlias(path)) {
+            return false;
+        }
+        fail(path, PathNames.explanation(path.getFileName().toString()));
+        return true;
+    }
+
     protected final boolean cancelled() {
         return !context.lifecycle().canContinue();
     }
@@ -319,7 +333,8 @@ public abstract class FileOperation {
                         return FileVisitResult.TERMINATE;
                     }
                     progress(dir, false);
-                    return isLink(dir, attrs) ? FileVisitResult.SKIP_SUBTREE : FileVisitResult.CONTINUE;
+                    return PathNames.isAlias(dir) || isLink(dir, attrs)
+                            ? FileVisitResult.SKIP_SUBTREE : FileVisitResult.CONTINUE;
                 }
 
                 @Override

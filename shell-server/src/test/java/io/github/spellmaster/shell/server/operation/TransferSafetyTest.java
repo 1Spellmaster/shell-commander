@@ -3,13 +3,17 @@ package io.github.spellmaster.shell.server.operation;
 import com.sun.nio.file.ExtendedOpenOption;
 import io.github.spellmaster.shell.common.model.OperationState;
 import io.github.spellmaster.shell.common.protocol.message.ConflictAction;
+import io.github.spellmaster.shell.common.protocol.message.FailureResponse;
 import io.github.spellmaster.shell.common.protocol.message.OperationResponse;
+import io.github.spellmaster.shell.common.protocol.message.ProgressResponse;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.channels.SeekableByteChannel;
 import java.nio.file.FileSystem;
 import java.nio.file.FileSystems;
@@ -17,6 +21,8 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.time.Clock;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
@@ -135,6 +141,38 @@ class TransferSafetyTest {
             assertEquals("нове", read(dst.resolve("a.txt")));
             assertFalse(Files.exists(a));
             assertEquals(1, f.conflicts.size());
+        }
+    }
+
+    /** Поки файл копіюється на інший диск, інший клієнт записує в нього нове. */
+    @Test
+    @Timeout(30)
+    void moveDoesNotDeleteSourceChangedByAnotherClient() throws IOException {
+        Path a = write(tmp.resolve("src/a.bin"), "");
+        Files.write(a, new byte[4 * 1024 * 1024]);
+        try (FileSystem zip = FileSystems.newFileSystem(tmp.resolve("disk.zip"), Map.of("create", "true"))) {
+            Path dst = Files.createDirectory(zip.getPath("/dst"));
+            OperationContext[] self = new OperationContext[1];
+            boolean[] changed = {false};
+            self[0] = new OperationContext(7, 1, message -> {
+                if (message instanceof ProgressResponse p && p.processedBytes() > 0 && !changed[0]) {
+                    changed[0] = true;
+                    try {
+                        Files.writeString(a, "зміни іншого клієнта");
+                    } catch (IOException e) {
+                        throw new UncheckedIOException(e);
+                    }
+                } else if (message instanceof FailureResponse) {
+                    self[0].proceed(false);
+                }
+            }, null, Clock.systemUTC(), Duration.ZERO);
+
+            OperationResponse r = new MoveOperation(List.of(a), dst, self[0]).execute();
+
+            assertTrue(changed[0]);
+            assertTrue(Files.exists(a), "змінене джерело не видалено");
+            assertEquals("зміни іншого клієнта", read(a));
+            assertEquals(OperationState.FAILED, r.state());
         }
     }
 

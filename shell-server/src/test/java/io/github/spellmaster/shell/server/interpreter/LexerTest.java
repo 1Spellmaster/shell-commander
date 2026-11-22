@@ -20,11 +20,28 @@ class LexerTest {
                 new Token("D:\\Backup", false, 37)), t);
     }
 
+    /** Якби такі лексеми ділилися, del C:\\Temp\\"New folder" видалила б увесь C:\\Temp. */
     @Test
-    void quotesSplitAdjacentWordsAndMayBeEmpty() throws CommandException {
-        List<Token> t = Lexer.tokenize("ren a.txt\"b c.txt\" \"\"");
-        assertEquals(List.of("ren", "a.txt", "b c.txt", ""), t.stream().map(Token::text).toList());
-        assertTrue(t.get(3).quoted());
+    void quotesMustEncloseWholeArgument() {
+        for (String command : new String[]{"del C:\\Temp\\\"New folder\"", "del \"C:\\Temp\"\\old",
+                "copy \"a\"\"b\" D:\\"}) {
+            CommandException e = assertThrows(CommandException.class, () -> Lexer.tokenize(command), command);
+            assertTrue(e.getMessage().startsWith("Лапки мають охоплювати аргумент повністю"), e.getMessage());
+        }
+    }
+
+    @Test
+    void quotedStringMayBeEmpty() throws CommandException {
+        List<Token> t = Lexer.tokenize("ren a.txt \"\"");
+        assertEquals(List.of("ren", "a.txt", ""), t.stream().map(Token::text).toList());
+        assertTrue(t.get(2).quoted());
+    }
+
+    @Test
+    void onlySpaceAndTabSeparateArguments() throws CommandException {
+        for (String name : new String[]{"New\u3000folder", "a\u2003b", "a\u2028b", "a\nb", "a\u00a0b"}) {
+            assertEquals(List.of("del", name), Lexer.tokenize("del " + name).stream().map(Token::text).toList());
+        }
     }
 
     @Test

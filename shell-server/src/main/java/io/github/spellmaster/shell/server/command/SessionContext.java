@@ -68,7 +68,11 @@ final class SessionContext implements Context {
 
     @Override
     public Path resolve(String text) throws CommandException {
-        String t = text.strip();
+        if (text.isBlank()) {
+            // інакше порожні лапки означали б поточний каталог: del "" видалила б його весь
+            throw new CommandException(ErrorCode.INVALID_ARGUMENT, "Шлях не задано");
+        }
+        String t = text;  // без strip: пробіли на краях — частина імені, без них це інший об'єкт
         if (DRIVE_ONLY.matcher(t).matches()) {
             t = t + "\\";  // «D:» — корінь диска
         }
@@ -76,7 +80,7 @@ final class SessionContext implements Context {
         try {
             p = Path.of(t);
         } catch (InvalidPathException e) {
-            throw new CommandException(ErrorCode.INVALID_ARGUMENT, "Некоректний шлях «" + text.strip() + "»");
+            throw new CommandException(ErrorCode.INVALID_ARGUMENT, "Некоректний шлях «" + text + "»");
         }
         if (!p.isAbsolute()) {
             if (currentDirectory == null) {

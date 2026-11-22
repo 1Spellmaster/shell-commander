@@ -73,6 +73,9 @@ public final class DeleteOperation extends FileOperation {
                     if (cancelled()) {
                         return FileVisitResult.TERMINATE;
                     }
+                    if (refusedAlias(dir)) {
+                        return FileVisitResult.SKIP_SUBTREE;
+                    }
                     if (isLink(dir, attrs)) {
                         delete(dir, 0);
                         return FileVisitResult.SKIP_SUBTREE;
@@ -85,7 +88,9 @@ public final class DeleteOperation extends FileOperation {
                     if (cancelled()) {
                         return FileVisitResult.TERMINATE;
                     }
-                    delete(file, attrs.size());
+                    if (!refusedAlias(file)) {
+                        delete(file, attrs.size());
+                    }
                     return FileVisitResult.CONTINUE;
                 }
 
@@ -93,6 +98,9 @@ public final class DeleteOperation extends FileOperation {
                 public FileVisitResult visitFileFailed(Path file, IOException e) {
                     if (cancelled()) {
                         return FileVisitResult.TERMINATE;
+                    }
+                    if (refusedAlias(file)) {
+                        return FileVisitResult.CONTINUE;
                     }
                     try {
                         // посилання на зниклий або недоступний каталог: його вміст не відкрити, а саме воно видаляється

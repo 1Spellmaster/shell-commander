@@ -48,7 +48,7 @@ public final class MoveOperation extends TransferOperation {
      * кожен об'єкт є або в джерелі, або в призначенні, а не в обох місцях (ФВ-16).
      */
     private void moveOne(Path source, Path dest) {
-        if (cancelled()) {
+        if (cancelled() || refusedAlias(source)) {
             return;
         }
         BasicFileAttributes attrs;
@@ -74,7 +74,7 @@ public final class MoveOperation extends TransferOperation {
         // інший диск: копія, а після неї — видалення джерела
         if (tree) {
             try {
-                Files.createDirectory(to.path());
+                createOrJoin(to.path());
             } catch (IOException e) {
                 fail(source, to.path(), e);
                 return;
@@ -83,17 +83,45 @@ public final class MoveOperation extends TransferOperation {
         } else if (link && Files.isDirectory(source)) {
             fail(source, LINK_NOT_COPIED);
         } else {
-            long copied = copyContent(source, to);
-            if (copied < 0) {
-                return;
-            }
-            try {
+            copyThenDelete(source, to);
+        }
+    }
+
+    /**
+     * Джерело видаляється, лише якщо воно те саме, що копіювалося: копіювання на інший диск триває довго,
+     * і за цей час інший клієнт чи програма могли записати в нього нове.
+     */
+    private void copyThenDelete(Path source, Destination to) {
+        BasicFileAttributes before;
+        try {
+            before = Files.readAttributes(source, BasicFileAttributes.class);
+        } catch (IOException e) {
+            fail(source, e);
+            return;
+        }
+        long copied = copyContent(source, to);
+        if (copied < 0) {
+            return;
+        }
+        String problem;
+        try {
+            BasicFileAttributes after = Files.readAttributes(source, BasicFileAttributes.class);
+            if (unchanged(before, after)) {
                 deleteOne(source);
                 processed(source, copied);
-            } catch (IOException e) {
-                fail(source, "Скопійовано, але не видалено з джерела: " + FsException.from(e, source).getMessage());
+                return;
             }
+            problem = "файл змінився під час переміщення, тож копія може бути застарілою";
+        } catch (IOException e) {
+            problem = FsException.from(e, source).getMessage();
         }
+        fail(source, "Скопійовано, але не видалено з джерела: " + problem);
+    }
+
+    private static boolean unchanged(BasicFileAttributes before, BasicFileAttributes after) {
+        return before.size() == after.size()
+                && before.lastModifiedTime().equals(after.lastModifiedTime())
+                && before.creationTime().equals(after.creationTime());  // файл замінено іншим
     }
 
     /** @return {@code false}, якщо перейменувати не можна і треба копіювати */

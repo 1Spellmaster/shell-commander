@@ -14,6 +14,7 @@ import io.github.spellmaster.shell.server.fs.FileObject;
 import io.github.spellmaster.shell.server.fs.FsException;
 import io.github.spellmaster.shell.server.fs.FsObject;
 import io.github.spellmaster.shell.server.fs.FsObjectCreator;
+import io.github.spellmaster.shell.server.fs.PathNames;
 
 import java.io.IOException;
 import java.nio.file.DirectoryStream;
@@ -121,6 +122,10 @@ public final class SearchOperation extends FileOperation {
                 return FileVisitResult.CONTINUE;  // сам каталог пошуку до результатів не входить
             }
             examine(dir, attrs);
+            if (PathNames.isAlias(dir)) {
+                unreadable++;  // звичайний шлях до нього веде в сусідній каталог
+                return FileVisitResult.SKIP_SUBTREE;
+            }
             return isLink(dir, attrs) ? FileVisitResult.SKIP_SUBTREE : FileVisitResult.CONTINUE;
         }
 

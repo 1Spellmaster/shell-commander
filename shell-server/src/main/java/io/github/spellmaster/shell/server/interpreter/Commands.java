@@ -22,6 +22,7 @@ import io.github.spellmaster.shell.server.interpreter.Terms.NumberTerm;
 import io.github.spellmaster.shell.server.interpreter.Terms.PathTerm;
 import io.github.spellmaster.shell.server.interpreter.Terms.SizeTerm;
 import io.github.spellmaster.shell.server.interpreter.Terms.TypesTerm;
+import io.github.spellmaster.shell.server.util.MessageParts;
 
 import java.nio.file.Path;
 import java.time.Instant;
@@ -32,6 +33,9 @@ import java.util.Set;
 
 /** Нетермінальні вирази — команди мови оболонки. Кожна команда складається з термінальних виразів. */
 public final class Commands {
+
+    /** Символів JSON на об'єкт каталогу, крім імені та шляху: назви полів, розмір, час. */
+    private static final int ENTRY_OVERHEAD = 130;
 
     private Commands() {
     }
@@ -243,7 +247,7 @@ public final class Commands {
                 new CommandException(ErrorCode.NOT_FOUND, "Закладку «" + name + "» не знайдено"));
     }
 
-    /** Надсилає вміст каталогу (відповідь на cd, dir, bookmark go). */
+    /** Надсилає вміст каталогу (відповідь на cd, dir, bookmark go); великий — частинами. */
     static void replyListing(Context context, Path directory) throws CommandException {
         FileSystemService.Listing listing;
         try {
@@ -259,7 +263,12 @@ public final class Commands {
                 default -> { }  // диски не бувають вмістом каталогу
             }
         }
-        context.reply(new DirectoryResponse(context.requestId(), listing.path().toString(),
-                listing.parent() != null ? listing.parent().toString() : null, entries));
+        String path = listing.path().toString();
+        String parent = listing.parent() != null ? listing.parent().toString() : null;
+        List<List<FileInfo>> parts = MessageParts.split(entries,
+                f -> f.name().length() + f.path().length() + ENTRY_OVERHEAD);
+        for (int i = 0; i < parts.size(); i++) {
+            context.reply(new DirectoryResponse(context.requestId(), path, parent, parts.get(i), i < parts.size() - 1));
+        }
     }
 }

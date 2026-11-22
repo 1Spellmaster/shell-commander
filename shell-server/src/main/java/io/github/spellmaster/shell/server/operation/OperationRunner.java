@@ -3,10 +3,14 @@ package io.github.spellmaster.shell.server.operation;
 import io.github.spellmaster.shell.common.protocol.message.ConflictAction;
 import io.github.spellmaster.shell.common.protocol.message.ErrorCode;
 import io.github.spellmaster.shell.common.protocol.message.ErrorResponse;
+import io.github.spellmaster.shell.common.protocol.message.Failure;
+import io.github.spellmaster.shell.common.protocol.message.FailuresResponse;
 import io.github.spellmaster.shell.common.protocol.message.OperationResponse;
 import io.github.spellmaster.shell.common.protocol.message.ServerMessage;
 import io.github.spellmaster.shell.server.interpreter.CommandException;
+import io.github.spellmaster.shell.server.util.MessageParts;
 
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
@@ -30,6 +34,8 @@ public final class OperationRunner implements AutoCloseable {
     private static final Logger LOG = Logger.getLogger(OperationRunner.class.getName());
     /** Скільки чекати під час зупинки сервера, поки скасовані операції запишуть журнал. */
     private static final int STOP_TIMEOUT_SECONDS = 10;
+    /** Символів JSON на необроблений об'єкт, крім шляху й причини. */
+    private static final int FAILURE_OVERHEAD = 30;
 
     private record Key(long sessionId, long requestId) {
     }
@@ -65,13 +71,30 @@ public final class OperationRunner implements AutoCloseable {
         ServerMessage last;
         try {
             last = work.get();
-        } catch (RuntimeException e) {
+        } catch (Throwable e) {  // і Error, як-от StackOverflowError: без відповіді клієнт чекав би вічно
             LOG.log(Level.SEVERE, "Не вдалося виконати операцію із запитом " + key.requestId(), e);
             last = new ErrorResponse(key.requestId(), ErrorCode.INTERNAL_ERROR, null);
         } finally {
             active.remove(key);
         }
-        context.send(last);  // після вилучення: отримавши результат, клієнт уже не застане операцію активною
+        sendResult(context, last);  // після вилучення: отримавши результат, клієнт уже не застане операцію активною
+    }
+
+    /** Надсилає результат; перелік необробленого, що не вміщується в одне повідомлення, — частинами. */
+    private static void sendResult(OperationContext context, ServerMessage last) {
+        ServerMessage end = last;
+        if (last instanceof OperationResponse r) {
+            List<List<Failure>> parts = MessageParts.split(r.failures(),
+                    f -> f.path().length() + f.reason().length() + FAILURE_OVERHEAD);
+            if (parts.size() > 1) {
+                for (List<Failure> part : parts.subList(0, parts.size() - 1)) {
+                    context.send(new FailuresResponse(r.requestId(), part));
+                }
+                end = new OperationResponse(r.requestId(), r.operation(), r.state(), r.processed(),
+                        parts.getLast(), r.message());
+            }
+        }
+        context.send(end);
     }
 
     /** @return {@code false}, якщо в сеансі немає такої незавершеної операції */

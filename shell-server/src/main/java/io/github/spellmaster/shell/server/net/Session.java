@@ -1,12 +1,16 @@
 package io.github.spellmaster.shell.server.net;
 
+import io.github.spellmaster.shell.common.protocol.MessageTooLongException;
 import io.github.spellmaster.shell.common.protocol.MessageWriter;
+import io.github.spellmaster.shell.common.protocol.message.ErrorCode;
+import io.github.spellmaster.shell.common.protocol.message.ErrorResponse;
 import io.github.spellmaster.shell.common.protocol.message.ServerMessage;
 import io.github.spellmaster.shell.server.dao.User;
 
 import java.io.IOException;
 import java.time.Instant;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.logging.Logger;
 
 /**
  * Сеанс автентифікованого користувача: відкривається після успішного входу й триває до розриву з'єднання.
@@ -15,6 +19,7 @@ import java.util.concurrent.atomic.AtomicLong;
  */
 public final class Session {
 
+    private static final Logger LOG = Logger.getLogger(Session.class.getName());
     private static final AtomicLong IDS = new AtomicLong();
 
     private final long id = IDS.incrementAndGet();
@@ -48,9 +53,18 @@ public final class Session {
         return started;
     }
 
-    /** Надсилає повідомлення клієнту цього сеансу. */
+    /**
+     * Надсилає повідомлення клієнту цього сеансу. Замість повідомлення, довшого за межу протоколу,
+     * надсилається помилка: інакше запит лишився б без відповіді.
+     */
     public void send(ServerMessage message) throws IOException {
-        writer.write(message);
+        try {
+            writer.write(message);
+        } catch (MessageTooLongException e) {
+            LOG.warning(() -> this + ": відповідь на запит " + message.requestId() + " не надіслано. " + e.getMessage());
+            writer.write(new ErrorResponse(message.requestId(), ErrorCode.INVALID_ARGUMENT,
+                    "Відповідь завелика для одного повідомлення. Уточніть запит"));
+        }
     }
 
     @Override

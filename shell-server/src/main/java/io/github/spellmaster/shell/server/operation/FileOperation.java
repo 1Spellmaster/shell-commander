@@ -21,6 +21,7 @@ import java.nio.file.CopyOption;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
@@ -311,6 +312,12 @@ public abstract class FileOperation {
                 fail(source, "Не можна замінити файл самим собою");
                 return false;
             }
+        } catch (NoSuchFileException e) {
+            if (Files.exists(source, LinkOption.NOFOLLOW_LINKS)) {
+                return true;  // файл, який мали замінити, вже прибрав хтось інший
+            }
+            fail(source, e);
+            return false;
         } catch (IOException e) {
             fail(source, e);
             return false;

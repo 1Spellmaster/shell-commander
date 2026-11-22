@@ -48,6 +48,11 @@ public final class MoveOperation extends TransferOperation {
      * кожен об'єкт є або в джерелі, або в призначенні, а не в обох місцях (ФВ-16).
      */
     private void moveOne(Path source, Path dest) {
+        moveOne(source, dest, 1);
+    }
+
+    /** @param attempt котра це спроба: ім'я призначення може зайняти інший клієнт */
+    private void moveOne(Path source, Path dest, int attempt) {
         if (cancelled() || refusedAlias(source)) {
             return;
         }
@@ -68,7 +73,7 @@ public final class MoveOperation extends TransferOperation {
         if (to == null || cancelled()) {
             return;
         }
-        if (sameStore(source.getParent(), to.path().getParent()) && renamed(source, to)) {
+        if (sameStore(source.getParent(), to.path().getParent()) && renamed(source, dest, to, attempt)) {
             return;
         }
         // інший диск: копія, а після неї — видалення джерела
@@ -83,7 +88,7 @@ public final class MoveOperation extends TransferOperation {
         } else if (link && Files.isDirectory(source)) {
             fail(source, LINK_NOT_COPIED);
         } else {
-            copyThenDelete(source, to);
+            copyThenDelete(source, dest, to, attempt);
         }
     }
 
@@ -91,7 +96,7 @@ public final class MoveOperation extends TransferOperation {
      * Джерело видаляється, лише якщо воно те саме, що копіювалося: копіювання на інший диск триває довго,
      * і за цей час інший клієнт чи програма могли записати в нього нове.
      */
-    private void copyThenDelete(Path source, Destination to) {
+    private void copyThenDelete(Path source, Path dest, Destination to, int attempt) {
         BasicFileAttributes before;
         try {
             before = Files.readAttributes(source, BasicFileAttributes.class);
@@ -100,6 +105,10 @@ public final class MoveOperation extends TransferOperation {
             return;
         }
         long copied = copyContent(source, to);
+        if (copied == TAKEN) {
+            retry(source, dest, attempt);
+            return;
+        }
         if (copied < 0) {
             return;
         }
@@ -125,13 +134,13 @@ public final class MoveOperation extends TransferOperation {
     }
 
     /** @return {@code false}, якщо перейменувати не можна і треба копіювати */
-    private boolean renamed(Path source, Destination to) {
+    private boolean renamed(Path source, Path dest, Destination to, int attempt) {
         long[] m = measure(source);
         if (cancelled()) {
             return true;
         }
         try {
-            Files.move(source, to.path(), replaceOptions(to.replace()));
+            putInPlace(source, to);
             processed(source, m[0], m[1]);
         } catch (AtomicMoveNotSupportedException e) {
             return false;
@@ -139,11 +148,20 @@ public final class MoveOperation extends TransferOperation {
             // система не повідомляє, якому з двох шляхів бракує прав
             fail(source, "Немає доступу до «" + source + "» або «" + to.path() + "»");
         } catch (FileAlreadyExistsException e) {
-            fail(source, to.path(), e);
+            retry(source, dest, attempt);
         } catch (IOException e) {
             fail(source, e);
         }
         return true;
+    }
+
+    /** Місце призначення встиг зайняти інший: тепер це конфлікт імен або каталог, з яким треба об'єднати. */
+    private void retry(Path source, Path dest, int attempt) {
+        if (attempt < MAX_ATTEMPTS) {
+            moveOne(source, dest, attempt + 1);
+        } else {
+            fail(source, takenMeanwhile(dest));
+        }
     }
 
     /** Переміщує вміст каталогу в наявний каталог і прибирає джерело, якщо воно спорожніло. */

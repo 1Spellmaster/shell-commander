@@ -3,6 +3,7 @@ package io.github.spellmaster.shell.server.operation;
 import com.sun.nio.file.ExtendedOpenOption;
 import io.github.spellmaster.shell.common.model.OperationState;
 import io.github.spellmaster.shell.common.protocol.message.ConflictAction;
+import io.github.spellmaster.shell.common.protocol.message.ConflictResponse;
 import io.github.spellmaster.shell.common.protocol.message.FailureResponse;
 import io.github.spellmaster.shell.common.protocol.message.OperationResponse;
 import io.github.spellmaster.shell.common.protocol.message.ProgressResponse;
@@ -142,6 +143,38 @@ class TransferSafetyTest {
             assertFalse(Files.exists(a));
             assertEquals(1, f.conflicts.size());
         }
+    }
+
+    /** Поки файл копіюється, інший клієнт створює в призначенні файл із таким самим іменем. */
+    @Test
+    @Timeout(30)
+    void nameTakenDuringCopyIsOrdinaryConflict() throws IOException {
+        Path a = write(tmp.resolve("src/a.bin"), "");
+        Files.write(a, new byte[4 * 1024 * 1024]);
+        Path dst = Files.createDirectory(tmp.resolve("dst"));
+        OperationContext[] self = new OperationContext[1];
+        int[] asked = {0};
+        self[0] = new OperationContext(7, 1, message -> {
+            if (message instanceof ProgressResponse p && p.processedBytes() > 0 && !Files.exists(dst.resolve("a.bin"))) {
+                try {
+                    Files.writeString(dst.resolve("a.bin"), "файл іншого клієнта");
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
+            } else if (message instanceof ConflictResponse) {
+                asked[0]++;
+                self[0].decide(ConflictAction.RENAME, false);
+            } else if (message instanceof FailureResponse) {
+                self[0].proceed(false);
+            }
+        }, null, Clock.systemUTC(), Duration.ZERO);
+
+        OperationResponse r = new CopyOperation(List.of(a), dst, self[0]).execute();
+
+        assertEquals(OperationState.COMPLETED, r.state(), r.failures().toString());
+        assertEquals(1, asked[0]);
+        assertEquals("файл іншого клієнта", read(dst.resolve("a.bin")));
+        assertEquals(List.of("a (2).bin", "a.bin"), names(dst));
     }
 
     /** Поки файл копіюється на інший диск, інший клієнт записує в нього нове. */

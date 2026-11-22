@@ -6,6 +6,7 @@ import io.github.spellmaster.shell.server.fs.FsException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
@@ -28,6 +29,13 @@ abstract class TransferOperation extends FileOperation {
     private static final int BUFFER = 1 << 20;
     private static final String TEMP_PREFIX = "~shell-";
     private static final String TEMP_SUFFIX = ".part";
+
+    /** Значення {@link #copyContent}: місце призначення встиг зайняти хтось інший. */
+    protected static final long TAKEN = -2;
+    /** Скільки разів поспіль місце призначення можуть зайняти інші, перш ніж це стане помилкою. */
+    protected static final int MAX_ATTEMPTS = 20;
+    /** Паузи між спробами заміни, мс (разом близько третини секунди). */
+    private static final int[] REPLACE_RETRY_MS = {5, 10, 20, 40, 80, 160};
 
     /** Посилання на каталог не копіюється: його вміст належить іншому каталогу, а обхід міг би зациклитися. */
     protected static final String LINK_NOT_COPIED = "Посилання на каталог не копіюється";
@@ -214,15 +222,29 @@ abstract class TransferOperation extends FileOperation {
         }
     }
 
+    /** Ім'я, яке зайняв інший клієнт, поки файл копіювався, — звичайний конфлікт імен: про нього запитують. */
     private void copyFile(Path source, Path dest) {
-        Destination to = destination(source, dest, false);
-        if (to == null) {
-            return;
+        for (int attempt = 0; attempt < MAX_ATTEMPTS && !cancelled(); attempt++) {
+            Destination to = destination(source, dest, false);
+            if (to == null) {
+                return;
+            }
+            long copied = copyContent(source, to);
+            if (copied != TAKEN) {
+                if (copied >= 0) {
+                    processed(source, copied);
+                }
+                return;
+            }
         }
-        long copied = copyContent(source, to);
-        if (copied >= 0) {
-            processed(source, copied);
+        if (!cancelled()) {
+            fail(source, takenMeanwhile(dest));
         }
+    }
+
+    /** Пояснення, якщо місце призначення раз по раз займають інші. */
+    protected static String takenMeanwhile(Path dest) {
+        return "«" + dest + "» щоразу з’являється, поки файл копіюється; його не замінено";
     }
 
     /**
@@ -230,7 +252,8 @@ abstract class TransferOperation extends FileOperation {
      * дає йому остаточне ім'я. Тому після скасування чи помилки не лишається обрізаного файлу,
      * а файл, який мали замінити, лишається цілим.
      *
-     * @return скопійовані байти або -1, якщо файл не записано
+     * @return скопійовані байти; {@link #TAKEN}, якщо місце призначення тим часом зайняли (нічого не записано);
+     *         -1, якщо файл не записано через скасування чи помилку
      */
     protected final long copyContent(Path source, Destination to) {
         Path temp = to.path().resolveSibling(TEMP_PREFIX + UUID.randomUUID() + TEMP_SUFFIX);
@@ -267,11 +290,12 @@ abstract class TransferOperation extends FileOperation {
             } catch (IOException ignored) {
                 // вміст скопійовано; час зміни не є критичним
             }
-            Files.move(temp, to.path(), replaceOptions(to.replace()));
+            putInPlace(temp, to);
             written = true;
             return done;
         } catch (FileAlreadyExistsException e) {
-            problem = "«" + to.path() + "» з’явився, поки файл копіювався; його не замінено";
+            discardPart();
+            return TAKEN;
         } catch (IOException e) {
             problem = FsException.from(e, at).getMessage();
         } finally {
@@ -281,6 +305,38 @@ abstract class TransferOperation extends FileOperation {
         }
         fail(source, problem);  // після прибирання: пауза не має тримати файли й місце на диску
         return -1;
+    }
+
+    /**
+     * Дає об'єкту остаточне місце. Поки той самий файл замінює інший клієнт, Windows на мить відмовляє
+     * в доступі, тому заміну повторюють; файл «лише для читання» — відмова справжня, і її не повторюють.
+     */
+    protected final void putInPlace(Path from, Destination to) throws IOException {
+        for (int attempt = 0; ; attempt++) {
+            try {
+                Files.move(from, to.path(), replaceOptions(to.replace()));
+                return;
+            } catch (AccessDeniedException e) {
+                if (!to.replace() || attempt == REPLACE_RETRY_MS.length || cancelled() || readOnly(to.path())) {
+                    throw e;
+                }
+                try {
+                    Thread.sleep(REPLACE_RETRY_MS[attempt]);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw e;
+                }
+            }
+        }
+    }
+
+    private static boolean readOnly(Path path) {
+        try {
+            return path.getFileSystem().supportedFileAttributeViews().contains("dos")
+                    && Boolean.TRUE.equals(Files.getAttribute(path, "dos:readonly"));
+        } catch (IOException e) {
+            return false;  // саме зараз його замінюють
+        }
     }
 
     private static void deleteQuietly(Path path) {

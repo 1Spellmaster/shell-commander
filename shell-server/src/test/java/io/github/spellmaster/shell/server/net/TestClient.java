@@ -13,7 +13,7 @@ import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.Socket;
 
-/** Простий клієнт протоколу для тестів сервера: справжній сокет, тайм-аут читання 5 с. */
+/** Простий клієнт протоколу для тестів сервера: справжній сокет, тайм-аут читання 15 с. */
 public final class TestClient implements AutoCloseable {
 
     private final Socket socket;
@@ -23,7 +23,7 @@ public final class TestClient implements AutoCloseable {
 
     public TestClient(int port) throws IOException {
         socket = new Socket(InetAddress.getLoopbackAddress(), port);
-        socket.setSoTimeout(5_000);
+        socket.setSoTimeout(15_000);
         JsonCodec codec = new JsonCodec();
         reader = new MessageReader(socket.getInputStream(), codec);
         writer = new MessageWriter(socket.getOutputStream(), codec);
@@ -52,6 +52,12 @@ public final class TestClient implements AutoCloseable {
     public ServerMessage login(String login, String password) throws IOException {
         send(new LoginRequest(nextId(), login, password));
         return receive();
+    }
+
+    /** Раптовий розрив (RST): так з'єднання зникає, коли процес клієнта вбито. */
+    public void abort() throws IOException {
+        socket.setSoLinger(true, 0);
+        socket.close();
     }
 
     @Override

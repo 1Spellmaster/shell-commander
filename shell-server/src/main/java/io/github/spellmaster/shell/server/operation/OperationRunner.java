@@ -19,7 +19,8 @@ import java.util.logging.Logger;
 
 /**
  * Виконує файлові операції у фонових потоках і веде облік незавершених, щоб потік з'єднання
- * тим часом приймав інші запити: скасування (ФВ-16) і рішення щодо конфліктів імен.
+ * тим часом приймав інші запити: скасування (ФВ-16), рішення щодо конфліктів імен і продовження
+ * після помилки.
  *
  * <p>Операцію визначають сеанс і номер запиту, яким її запущено, тому керувати нею може
  * лише з'єднання, що її запустило.
@@ -83,6 +84,12 @@ public final class OperationRunner implements AutoCloseable {
     public boolean decide(long sessionId, long requestId, ConflictAction action, boolean applyToAll) {
         OperationContext context = active.get(new Key(sessionId, requestId));
         return context != null && context.decide(action, applyToAll);
+    }
+
+    /** @return {@code false}, якщо в сеансі немає операції, що чекає через помилку */
+    public boolean proceed(long sessionId, long requestId, boolean applyToAll) {
+        OperationContext context = active.get(new Key(sessionId, requestId));
+        return context != null && context.proceed(applyToAll);
     }
 
     /** Скасовує всі операції сеансу (клієнт від'єднався). */

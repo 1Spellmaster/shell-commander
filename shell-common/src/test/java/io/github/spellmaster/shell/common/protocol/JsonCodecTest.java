@@ -56,6 +56,12 @@ class JsonCodecTest {
     }
 
     @Test
+    void failureWithoutObjectIsRejected() {
+        assertThrows(InvalidMessageException.class,
+                () -> codec.decodeServer("{\"type\":\"failure\",\"requestId\":2}"));
+    }
+
+    @Test
     void unknownFieldsAreIgnored() throws InvalidMessageException {
         ClientMessage m = codec.decodeClient("{\"type\":\"command\",\"id\":1,\"command\":\"dir\",\"extra\":true}");
         assertEquals(new CommandRequest(1, "dir"), m);

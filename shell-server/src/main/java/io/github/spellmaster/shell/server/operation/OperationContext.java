@@ -17,7 +17,7 @@ import java.util.logging.Logger;
 /**
  * Середовище виконання файлової операції: куди надсилати повідомлення клієнту, де записати журнал
  * і в якому вона стані ({@link OperationLifecycle}). Через нього операцією керують з іншого потоку:
- * скасовують її й передають рішення користувача щодо конфліктів імен.
+ * скасовують її, передають рішення щодо конфліктів імен і дозвіл продовжити після помилки.
  */
 public final class OperationContext {
 
@@ -104,5 +104,15 @@ public final class OperationContext {
      */
     public boolean decide(ConflictAction action, boolean applyToAll) {
         return lifecycle.decide(action, applyToAll);
+    }
+
+    /**
+     * Продовжує операцію, зупинену через помилку об'єкта.
+     *
+     * @param applyToAll більше не зупинятися на помилках цієї операції
+     * @return {@code false}, якщо операція не чекає через помилку
+     */
+    public boolean proceed(boolean applyToAll) {
+        return lifecycle.proceed(applyToAll);
     }
 }

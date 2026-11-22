@@ -3,6 +3,7 @@ package io.github.spellmaster.shell.server.operation;
 import io.github.spellmaster.shell.common.model.LogEntry;
 import io.github.spellmaster.shell.common.protocol.message.ConflictAction;
 import io.github.spellmaster.shell.common.protocol.message.ConflictResponse;
+import io.github.spellmaster.shell.common.protocol.message.FailureResponse;
 import io.github.spellmaster.shell.common.protocol.message.ProgressResponse;
 import io.github.spellmaster.shell.common.protocol.message.ServerMessage;
 import io.github.spellmaster.shell.server.dao.LogFilter;
@@ -24,6 +25,12 @@ final class OperationFixture {
     final List<ServerMessage> messages = new ArrayList<>();
     final List<LogRecord> log = new ArrayList<>();
     final List<Path> conflicts = new ArrayList<>();
+    final List<FailureResponse> pauses = new ArrayList<>();
+    /** Що зробити, поки операція стоїть на помилці (наприклад, оглянути диск). */
+    Runnable duringPause = () -> { };
+    /** Відповідь на помилку: {@code false} — «Продовжити», {@code true} — «Скасувати». */
+    boolean cancelOnFailure;
+    boolean continueForAll;
 
     private final OperationLogDao logDao = new OperationLogDao() {
         @Override
@@ -58,6 +65,14 @@ final class OperationFixture {
                     self[0].cancel();
                 } else {
                     self[0].decide(action, false);
+                }
+            } else if (message instanceof FailureResponse notice) {
+                pauses.add(notice);
+                duringPause.run();
+                if (cancelOnFailure) {
+                    self[0].cancel();
+                } else {
+                    self[0].proceed(continueForAll);
                 }
             } else if (cancelOnBytes && message instanceof ProgressResponse p && p.processedBytes() > 0) {
                 self[0].cancel();

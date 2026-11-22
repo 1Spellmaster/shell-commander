@@ -55,6 +55,11 @@ public final class SessionOperations implements CommandProcessor.OperationsProvi
     }
 
     @Override
+    public boolean proceed(Session session, long requestId, boolean applyToAll) {
+        return runner.proceed(session.id(), requestId, applyToAll);
+    }
+
+    @Override
     public void sessionClosed(Session session) {
         runner.cancelSession(session.id());
     }

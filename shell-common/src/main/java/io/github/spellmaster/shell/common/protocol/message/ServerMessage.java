@@ -2,11 +2,11 @@ package io.github.spellmaster.shell.common.protocol.message;
 
 /**
  * Повідомлення від сервера до клієнта: відповідь на запит або подія виконання операції
- * (хід виконання, конфлікт імен, частина результатів пошуку).
+ * (хід виконання, конфлікт імен, помилка об'єкта, частина результатів пошуку).
  */
 public sealed interface ServerMessage extends Message
         permits LoginResponse, DirectoryResponse, DrivesResponse, ProgressResponse, ConflictResponse,
-        SearchResponse, OperationResponse, LogResponse, BookmarksResponse, TextResponse, ErrorResponse {
+        FailureResponse, SearchResponse, OperationResponse, LogResponse, BookmarksResponse, TextResponse, ErrorResponse {
 
     /**
      * Номер запиту клієнта, якого стосується повідомлення;

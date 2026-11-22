@@ -6,9 +6,11 @@ import io.github.spellmaster.shell.common.protocol.message.ClientMessage;
 import io.github.spellmaster.shell.common.protocol.message.CommandRequest;
 import io.github.spellmaster.shell.common.protocol.message.ConflictDecision;
 import io.github.spellmaster.shell.common.protocol.message.ConflictResponse;
+import io.github.spellmaster.shell.common.protocol.message.ContinueRequest;
 import io.github.spellmaster.shell.common.protocol.message.DirectoryResponse;
 import io.github.spellmaster.shell.common.protocol.message.DrivesResponse;
 import io.github.spellmaster.shell.common.protocol.message.ErrorResponse;
+import io.github.spellmaster.shell.common.protocol.message.FailureResponse;
 import io.github.spellmaster.shell.common.protocol.message.LogResponse;
 import io.github.spellmaster.shell.common.protocol.message.LoginRequest;
 import io.github.spellmaster.shell.common.protocol.message.LoginResponse;
@@ -31,12 +33,14 @@ public enum MessageType {
     COMMAND("command", CommandRequest.class),
     CANCEL("cancel", CancelRequest.class),
     CONFLICT_DECISION("conflict-decision", ConflictDecision.class),
+    CONTINUE("continue", ContinueRequest.class),
     // сервер → клієнт
     LOGIN_OK("login-ok", LoginResponse.class),
     DIRECTORY("directory", DirectoryResponse.class),
     DRIVES("drives", DrivesResponse.class),
     PROGRESS("progress", ProgressResponse.class),
     CONFLICT("conflict", ConflictResponse.class),
+    FAILURE("failure", FailureResponse.class),
     SEARCH_RESULTS("search-results", SearchResponse.class),
     OPERATION("operation", OperationResponse.class),
     LOG("log", LogResponse.class),

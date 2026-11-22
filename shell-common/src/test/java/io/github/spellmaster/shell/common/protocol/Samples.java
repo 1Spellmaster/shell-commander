@@ -13,11 +13,13 @@ import io.github.spellmaster.shell.common.protocol.message.CommandRequest;
 import io.github.spellmaster.shell.common.protocol.message.ConflictAction;
 import io.github.spellmaster.shell.common.protocol.message.ConflictDecision;
 import io.github.spellmaster.shell.common.protocol.message.ConflictResponse;
+import io.github.spellmaster.shell.common.protocol.message.ContinueRequest;
 import io.github.spellmaster.shell.common.protocol.message.DirectoryResponse;
 import io.github.spellmaster.shell.common.protocol.message.DrivesResponse;
 import io.github.spellmaster.shell.common.protocol.message.ErrorCode;
 import io.github.spellmaster.shell.common.protocol.message.ErrorResponse;
 import io.github.spellmaster.shell.common.protocol.message.Failure;
+import io.github.spellmaster.shell.common.protocol.message.FailureResponse;
 import io.github.spellmaster.shell.common.protocol.message.LogResponse;
 import io.github.spellmaster.shell.common.protocol.message.LoginRequest;
 import io.github.spellmaster.shell.common.protocol.message.LoginResponse;
@@ -49,6 +51,7 @@ final class Samples {
                 new CommandRequest(3, "copy звіт.docx ..\\Backup", "C:\\Документи"),
                 new CancelRequest(4, 3),
                 new ConflictDecision(5, 3, ConflictAction.RENAME, true),
+                new ContinueRequest(13, 3, true),
                 new LoginResponse(1, "admin"),
                 new DirectoryResponse(2, "C:\\Документи", "C:\\", List.of(FILE, DIR)),
                 new DirectoryResponse(6, "D:\\", null, List.of()),
@@ -58,6 +61,8 @@ final class Samples {
                 new ProgressResponse(3, "C:\\Документи\\звіт 2026.docx", 4, 10, 4_000_000, 10_000_000),
                 new ConflictResponse(3, FILE, new FileInfo("звіт 2026.docx", "D:\\Backup\\звіт 2026.docx", false,
                         2048, TIME, false)),
+                new FailureResponse(3, new Failure("C:\\Документи\\звіт 2026.docx",
+                        "Немає доступу до «D:\\Backup\\звіт 2026.docx»")),
                 new SearchResponse(8, List.of(FILE)),
                 new OperationResponse(3, OperationType.COPY, OperationState.COMPLETED, 10,
                         List.of(new Failure("C:\\pagefile.sys", "Файл використовується іншим процесом")),

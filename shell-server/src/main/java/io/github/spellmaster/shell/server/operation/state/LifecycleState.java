@@ -3,6 +3,7 @@ package io.github.spellmaster.shell.server.operation.state;
 import io.github.spellmaster.shell.common.model.OperationState;
 import io.github.spellmaster.shell.common.protocol.message.ConflictAction;
 import io.github.spellmaster.shell.common.protocol.message.ConflictResponse;
+import io.github.spellmaster.shell.common.protocol.message.FailureResponse;
 import io.github.spellmaster.shell.common.protocol.message.ProgressResponse;
 import io.github.spellmaster.shell.common.protocol.message.ServerMessage;
 
@@ -46,6 +47,14 @@ abstract sealed class LifecycleState permits CreatedState, RunningState, Finishe
     }
 
     boolean decide(ConflictAction action, boolean applyToAll) {
+        return false;
+    }
+
+    void confirmContinue(FailureResponse notice, Consumer<ServerMessage> client) {
+        // зупиняється через помилку лише операція, що виконується
+    }
+
+    boolean proceed(boolean applyToAll) {
         return false;
     }
 

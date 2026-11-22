@@ -5,6 +5,7 @@ import io.github.spellmaster.shell.common.protocol.message.ClientMessage;
 import io.github.spellmaster.shell.common.protocol.message.CommandRequest;
 import io.github.spellmaster.shell.common.protocol.message.ConflictAction;
 import io.github.spellmaster.shell.common.protocol.message.ConflictDecision;
+import io.github.spellmaster.shell.common.protocol.message.ContinueRequest;
 import io.github.spellmaster.shell.common.protocol.message.ErrorCode;
 import io.github.spellmaster.shell.common.protocol.message.ErrorResponse;
 import io.github.spellmaster.shell.common.protocol.message.LoginRequest;
@@ -24,8 +25,8 @@ import java.util.logging.Logger;
 /**
  * Обробник запитів автентифікованого користувача: розбирає команду мовою оболонки
  * ({@link Parser}) і виконує отримане дерево виразів у контексті сеансу (шаблон Interpreter).
- * Скасування й рішення щодо конфліктів передає операціям; окремої відповіді на них немає:
- * відповіддю є подальші повідомлення самої операції, а помилкою — {@code error}.
+ * Скасування, рішення щодо конфліктів і продовження після помилки передає операціям; окремої
+ * відповіді на них немає: відповіддю є подальші повідомлення самої операції, а помилкою — {@code error}.
  */
 public final class CommandProcessor implements RequestHandler {
 
@@ -40,6 +41,9 @@ public final class CommandProcessor implements RequestHandler {
 
         /** @return {@code false}, якщо операція не чекає на рішення */
         boolean decide(Session session, long requestId, ConflictAction action, boolean applyToAll);
+
+        /** @return {@code false}, якщо операція не чекає через помилку */
+        boolean proceed(Session session, long requestId, boolean applyToAll);
 
         void sessionClosed(Session session);
     }
@@ -63,6 +67,7 @@ public final class CommandProcessor implements RequestHandler {
             case CommandRequest c -> execute(session, c);
             case CancelRequest c -> cancel(session, c);
             case ConflictDecision c -> decide(session, c);
+            case ContinueRequest c -> proceed(session, c);
             case LoginRequest l -> session.send(new ErrorResponse(l.id(), ErrorCode.INVALID_ARGUMENT,
                     "Вхід уже виконано"));
         }
@@ -84,6 +89,13 @@ public final class CommandProcessor implements RequestHandler {
         if (!operations.decide(session, request.targetId(), request.action(), request.applyToAll())) {
             session.send(new ErrorResponse(request.id(), ErrorCode.INVALID_ARGUMENT,
                     "Операція, запущена запитом " + request.targetId() + ", не чекає на рішення щодо конфлікту"));
+        }
+    }
+
+    private void proceed(Session session, ContinueRequest request) throws IOException {
+        if (!operations.proceed(session, request.targetId(), request.applyToAll())) {
+            session.send(new ErrorResponse(request.id(), ErrorCode.INVALID_ARGUMENT,
+                    "Операція, запущена запитом " + request.targetId() + ", не чекає через помилку"));
         }
     }
 

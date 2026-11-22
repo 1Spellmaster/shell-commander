@@ -6,8 +6,10 @@ import io.github.spellmaster.shell.server.fs.FsException;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.DirectoryNotEmptyException;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -74,7 +76,7 @@ public final class MoveOperation extends TransferOperation {
             try {
                 Files.createDirectory(to.path());
             } catch (IOException e) {
-                fail(source, e);
+                fail(source, to.path(), e);
                 return;
             }
             moveContent(source, to.path());
@@ -105,6 +107,11 @@ public final class MoveOperation extends TransferOperation {
             processed(source, m[0], m[1]);
         } catch (AtomicMoveNotSupportedException e) {
             return false;
+        } catch (AccessDeniedException e) {
+            // система не повідомляє, якому з двох шляхів бракує прав
+            fail(source, "Немає доступу до «" + source + "» або «" + to.path() + "»");
+        } catch (FileAlreadyExistsException e) {
+            fail(source, to.path(), e);
         } catch (IOException e) {
             fail(source, e);
         }
@@ -115,11 +122,16 @@ public final class MoveOperation extends TransferOperation {
     private void moveContent(Path source, Path dest) {
         FileTime time;
         List<Path> children;
-        try (Stream<Path> entries = Files.list(source)) {
+        try {
             if (within(dest, source)) {
-                fail(source, intoItself(source));
+                fail(source, intoItself(source));  // до відкриття каталогу: пауза не має його тримати
                 return;
             }
+        } catch (IOException e) {
+            fail(source, e);
+            return;
+        }
+        try (Stream<Path> entries = Files.list(source)) {
             time = Files.getLastModifiedTime(source);  // після вилучення вмісту час джерела зміниться
             children = entries.toList();
         } catch (IOException e) {

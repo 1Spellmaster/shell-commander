@@ -7,9 +7,11 @@ import io.github.spellmaster.shell.common.protocol.message.CommandRequest;
 import io.github.spellmaster.shell.common.protocol.message.ConflictAction;
 import io.github.spellmaster.shell.common.protocol.message.ConflictDecision;
 import io.github.spellmaster.shell.common.protocol.message.ConflictResponse;
+import io.github.spellmaster.shell.common.protocol.message.ContinueRequest;
 import io.github.spellmaster.shell.common.protocol.message.DirectoryResponse;
 import io.github.spellmaster.shell.common.protocol.message.ErrorCode;
 import io.github.spellmaster.shell.common.protocol.message.ErrorResponse;
+import io.github.spellmaster.shell.common.protocol.message.FailureResponse;
 import io.github.spellmaster.shell.common.protocol.message.OperationResponse;
 import io.github.spellmaster.shell.common.protocol.message.ProgressResponse;
 import io.github.spellmaster.shell.common.protocol.message.ServerMessage;
@@ -219,6 +221,107 @@ class BackgroundOperationsTest {
         server.close();
         operations.close();
         assertEquals(List.of(OperationState.CANCELLED), logged().stream().map(LogEntry::result).toList());
+    }
+
+    @Test
+    void operationWaitsAfterFailureUntilContinue() throws IOException {
+        long id = copyOntoDirectories("a", "b");
+        assertEquals(src.resolve("a").toString(), failure(id).failure().path());
+
+        long listing = command("dir");
+        assertEquals(listing, assertInstanceOf(DirectoryResponse.class, client.receive()).requestId());
+
+        proceed(id, false);
+        assertEquals(src.resolve("b").toString(), failure(id).failure().path(), "наступна помилка — нова пауза");
+        proceed(id, false);
+        OperationResponse r = result(id);
+        assertEquals(OperationState.FAILED, r.state());
+        assertEquals(2, r.failures().size());
+        assertEquals("нове d", read("d"));
+    }
+
+    @Test
+    void continueForAllErrorsIsAskedOnce() throws IOException {
+        long id = copyOntoDirectories("a", "b", "c");
+        failure(id);
+        proceed(id, true);
+        assertEquals(3, result(id).failures().size());
+        assertEquals("нове d", read("d"));
+    }
+
+    @Test
+    void cancelDuringPauseStopsOperation() throws IOException {
+        long id = copyOntoDirectories("a");
+        failure(id);
+        client.send(new CancelRequest(client.nextId(), id));
+        assertEquals(OperationState.CANCELLED, result(id).state());
+        assertFalse(Files.exists(dst.resolve("d")));
+        assertEquals(OperationState.CANCELLED, logged().getFirst().result());
+    }
+
+    @Test
+    void disconnectDuringPauseCancelsOperation() throws Exception {
+        long id = copyOntoDirectories("a");
+        failure(id);
+        client.close();
+
+        long deadline = System.currentTimeMillis() + 5_000;
+        while (logged().isEmpty() && System.currentTimeMillis() < deadline) {
+            Thread.sleep(20);
+        }
+        assertEquals(List.of(OperationState.CANCELLED), logged().stream().map(LogEntry::result).toList());
+        assertFalse(Files.exists(dst.resolve("d")));
+    }
+
+    @Test
+    void stoppingServerReleasesPausedOperation() throws IOException {
+        long id = copyOntoDirectories("a");
+        failure(id);
+        server.close();
+        operations.close();
+        assertEquals(List.of(OperationState.CANCELLED), logged().stream().map(LogEntry::result).toList());
+    }
+
+    @Test
+    void continueIsAcceptedOnlyByPausedOperationOfSameConnection() throws IOException {
+        existing("a");
+        long waiting = command("copy a \"" + dst + "\"");
+        conflict(waiting);
+        client.send(new ContinueRequest(50, waiting, true));
+        assertEquals(50, assertInstanceOf(ErrorResponse.class, client.receive()).requestId(), "це конфлікт, а не пауза");
+        decide(waiting, ConflictAction.SKIP, false);
+        assertEquals(OperationState.COMPLETED, result(waiting).state());
+
+        long paused = copyOntoDirectories("b");
+        failure(paused);
+        client.send(new ConflictDecision(51, paused, ConflictAction.SKIP, false));
+        assertEquals(51, assertInstanceOf(ErrorResponse.class, client.receive()).requestId(), "це пауза, а не конфлікт");
+        try (TestClient other = new TestClient(server.port())) {
+            other.login("admin", "secret1");
+            other.send(new ContinueRequest(52, paused, false));
+            assertEquals(52, assertInstanceOf(ErrorResponse.class, other.receive()).requestId());
+        }
+        proceed(paused, false);
+        assertEquals(OperationState.FAILED, result(paused).state());
+    }
+
+    /** Копіює названі файли й d; замість файлів у призначенні каталоги, тож їх заміна — помилка. */
+    private long copyOntoDirectories(String... names) throws IOException {
+        for (String name : names) {
+            Files.createDirectory(dst.resolve(name));
+        }
+        long id = command("copy " + String.join(" ", names) + " d \"" + dst + "\"");
+        conflict(id);
+        decide(id, ConflictAction.REPLACE, true);
+        return id;
+    }
+
+    private void proceed(long id, boolean all) throws IOException {
+        client.send(new ContinueRequest(client.nextId(), id, all));
+    }
+
+    private FailureResponse failure(long id) throws IOException {
+        return assertInstanceOf(FailureResponse.class, next(id));
     }
 
     private void existing(String... names) throws IOException {

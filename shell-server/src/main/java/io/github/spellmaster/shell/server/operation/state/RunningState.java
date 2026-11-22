@@ -3,6 +3,7 @@ package io.github.spellmaster.shell.server.operation.state;
 import io.github.spellmaster.shell.common.model.OperationState;
 import io.github.spellmaster.shell.common.protocol.message.ConflictAction;
 import io.github.spellmaster.shell.common.protocol.message.ConflictResponse;
+import io.github.spellmaster.shell.common.protocol.message.FailureResponse;
 import io.github.spellmaster.shell.common.protocol.message.ProgressResponse;
 import io.github.spellmaster.shell.common.protocol.message.ServerMessage;
 
@@ -10,14 +11,16 @@ import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 
 /**
- * Операція виконується: повідомляє про хід і запитує користувача про конфлікти імен. Дані, що мають
- * сенс лише тут (очікуване рішення, дія «для всіх»), зберігає сам стан; вихід із нього звільняє потік,
- * який чекає на відповідь.
+ * Операція виконується: повідомляє про хід, запитує користувача про конфлікти імен і зупиняється
+ * на помилках об'єктів. Дані, що мають сенс лише тут (очікувана відповідь, рішення «для всіх»), зберігає
+ * сам стан; вихід із нього звільняє потік, який чекає на відповідь.
  */
 final class RunningState extends LifecycleState {
 
     private CompletableFuture<ConflictAction> awaited;
     private ConflictAction actionForAll;
+    private CompletableFuture<Void> paused;
+    private boolean continueForAll;
     private boolean left;
 
     @Override
@@ -81,11 +84,39 @@ final class RunningState extends LifecycleState {
     }
 
     @Override
+    void confirmContinue(FailureResponse notice, Consumer<ServerMessage> client) {
+        CompletableFuture<Void> answer = new CompletableFuture<>();
+        synchronized (this) {
+            if (left || continueForAll) {
+                return;
+            }
+            paused = answer;
+        }
+        client.accept(notice);
+        answer.join();  // до «Продовжити» або виходу зі стану
+    }
+
+    @Override
+    synchronized boolean proceed(boolean applyToAll) {
+        if (paused == null) {
+            return false;
+        }
+        continueForAll = applyToAll;
+        paused.complete(null);
+        paused = null;
+        return true;
+    }
+
+    @Override
     synchronized void onExit() {
         left = true;
         if (awaited != null) {
             awaited.complete(null);
             awaited = null;
+        }
+        if (paused != null) {
+            paused.complete(null);
+            paused = null;
         }
     }
 }

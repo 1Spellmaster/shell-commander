@@ -6,7 +6,7 @@ package io.github.spellmaster.shell.common.protocol.message;
  * сервер вказує цей номер у всіх повідомленнях, що стосуються запиту.
  */
 public sealed interface ClientMessage extends Message
-        permits LoginRequest, CommandRequest, CancelRequest, ConflictDecision {
+        permits LoginRequest, CommandRequest, CancelRequest, ConflictDecision, ContinueRequest {
 
     /** Номер запиту (додатне число). */
     long id();

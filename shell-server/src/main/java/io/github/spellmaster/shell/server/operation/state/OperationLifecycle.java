@@ -3,6 +3,7 @@ package io.github.spellmaster.shell.server.operation.state;
 import io.github.spellmaster.shell.common.model.OperationState;
 import io.github.spellmaster.shell.common.protocol.message.ConflictAction;
 import io.github.spellmaster.shell.common.protocol.message.ConflictResponse;
+import io.github.spellmaster.shell.common.protocol.message.FailureResponse;
 import io.github.spellmaster.shell.common.protocol.message.ProgressResponse;
 import io.github.spellmaster.shell.common.protocol.message.ServerMessage;
 
@@ -74,6 +75,16 @@ public final class OperationLifecycle {
     /** @return {@code false}, якщо операція не чекає на рішення */
     public boolean decide(ConflictAction action, boolean applyToAll) {
         return state.decide(action, applyToAll);
+    }
+
+    /** Повідомляє про помилку об'єкта й чекає, доки користувач вирішить: продовжити чи скасувати. */
+    public void confirmContinue(FailureResponse notice) {
+        state.confirmContinue(notice, client);
+    }
+
+    /** @return {@code false}, якщо операція не чекає через помилку */
+    public boolean proceed(boolean applyToAll) {
+        return state.proceed(applyToAll);
     }
 
     /** Перехід; викликається лише станами. */

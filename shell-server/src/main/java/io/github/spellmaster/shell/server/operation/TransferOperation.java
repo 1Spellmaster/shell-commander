@@ -20,6 +20,8 @@ import java.util.UUID;
 /**
  * Спільна частина копіювання й переміщення: перевірка джерел і каталогу призначення,
  * підрахунок обсягу, копіювання файлів і дерев каталогів із розв'язанням конфліктів імен.
+ * Після помилки об'єкта обидві операції чекають на рішення користувача: продовжити чи скасувати
+ * (сценарій 2 підрозділу 1.4).
  */
 abstract class TransferOperation extends FileOperation {
 
@@ -84,6 +86,11 @@ abstract class TransferOperation extends FileOperation {
     }
 
     @Override
+    protected final boolean pausesOnFailure() {
+        return true;
+    }
+
+    @Override
     protected String logSource() {
         return join(sources);
     }
@@ -135,8 +142,8 @@ abstract class TransferOperation extends FileOperation {
                             processed(dir, 0);
                         }
                     } catch (IOException e) {
-                        fail(dir, e);
-                        return FileVisitResult.SKIP_SUBTREE;
+                        fail(dir, d, e);
+                        return cancelled() ? FileVisitResult.TERMINATE : FileVisitResult.SKIP_SUBTREE;
                     }
                     return FileVisitResult.CONTINUE;
                 }
@@ -152,14 +159,20 @@ abstract class TransferOperation extends FileOperation {
 
                 @Override
                 public FileVisitResult visitFileFailed(Path file, IOException e) {
+                    if (cancelled()) {
+                        return FileVisitResult.TERMINATE;
+                    }
                     fail(file, e);
-                    return FileVisitResult.CONTINUE;
+                    return cancelled() ? FileVisitResult.TERMINATE : FileVisitResult.CONTINUE;
                 }
 
                 @Override
                 public FileVisitResult postVisitDirectory(Path dir, IOException e) {
-                    if (e != null) {
+                    if (e != null && !cancelled()) {
                         fail(dir, e);
+                    }
+                    if (cancelled()) {
+                        return FileVisitResult.TERMINATE;
                     }
                     try {
                         Path d = dest.resolve(source.relativize(dir).toString());
@@ -198,21 +211,30 @@ abstract class TransferOperation extends FileOperation {
     protected final long copyContent(Path source, Destination to) {
         Path temp = to.path().resolveSibling(TEMP_PREFIX + UUID.randomUUID() + TEMP_SUFFIX);
         boolean written = false;
+        Path at = source;  // де може статися помилка: користувач має побачити, чого саме бракує
+        String problem;
         try {
             long size = Files.size(source);
             long done = 0;
-            try (InputStream in = Files.newInputStream(source);
-                 OutputStream out = Files.newOutputStream(temp, StandardOpenOption.CREATE_NEW,
-                         StandardOpenOption.WRITE)) {
-                byte[] buffer = new byte[BUFFER];
-                int n;
-                while ((n = in.read(buffer)) > 0) {
-                    out.write(buffer, 0, n);
-                    done += n;
-                    copiedPart(source, n);
-                    if (cancelled() && done < size) {
-                        discardPart();
-                        return -1;
+            try (InputStream in = Files.newInputStream(source)) {
+                at = to.path();
+                try (OutputStream out = Files.newOutputStream(temp, StandardOpenOption.CREATE_NEW,
+                        StandardOpenOption.WRITE)) {
+                    byte[] buffer = new byte[BUFFER];
+                    while (true) {
+                        at = source;
+                        int n = in.read(buffer);
+                        at = to.path();
+                        if (n <= 0) {
+                            break;
+                        }
+                        out.write(buffer, 0, n);
+                        done += n;
+                        copiedPart(source, n);
+                        if (cancelled() && done < size) {
+                            discardPart();
+                            return -1;
+                        }
                     }
                 }
             }
@@ -225,16 +247,16 @@ abstract class TransferOperation extends FileOperation {
             written = true;
             return done;
         } catch (FileAlreadyExistsException e) {
-            fail(source, "«" + to.path() + "» з’явився, поки файл копіювався; його не замінено");
-            return -1;
+            problem = "«" + to.path() + "» з’явився, поки файл копіювався; його не замінено";
         } catch (IOException e) {
-            fail(source, e);
-            return -1;
+            problem = FsException.from(e, at).getMessage();
         } finally {
             if (!written) {
                 deleteQuietly(temp);
             }
         }
+        fail(source, problem);  // після прибирання: пауза не має тримати файли й місце на диску
+        return -1;
     }
 
     private static void deleteQuietly(Path path) {

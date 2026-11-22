@@ -7,6 +7,7 @@ import io.github.spellmaster.shell.common.protocol.message.ConflictAction;
 import io.github.spellmaster.shell.common.protocol.message.ConflictResponse;
 import io.github.spellmaster.shell.common.protocol.message.ErrorCode;
 import io.github.spellmaster.shell.common.protocol.message.Failure;
+import io.github.spellmaster.shell.common.protocol.message.FailureResponse;
 import io.github.spellmaster.shell.common.protocol.message.OperationResponse;
 import io.github.spellmaster.shell.common.protocol.message.ProgressResponse;
 import io.github.spellmaster.shell.server.dao.LogRecord;
@@ -44,7 +45,8 @@ import java.util.stream.Collectors;
  * Кроки 1–4 перевизначають підкласи (копіювання, переміщення, перейменування, видалення,
  * створення каталогу); послідовність кроків, облік оброблених об'єктів і помилок, хід виконання
  * й журнал реалізовано тут один раз. Помилка окремого об'єкта не перериває операцію: об'єкт
- * потрапляє до переліку необроблених (НФВ-02). Чи продовжувати, чи повідомляти про хід, що робити
+ * потрапляє до переліку необроблених, а операції з {@link #pausesOnFailure()} ще й чекають, доки
+ * користувач вирішить, продовжувати чи скасувати (НФВ-02). Чи продовжувати, чи повідомляти про хід, що робити
  * з конфліктом імен і який результат, вирішує стан операції ({@link OperationLifecycle}, шаблон State).
  */
 public abstract class FileOperation {
@@ -123,6 +125,14 @@ public abstract class FileOperation {
     protected void finish() {
     }
 
+    /**
+     * «Гачок»: чи зупинятися на помилці об'єкта, щоб користувач вирішив, продовжувати чи скасувати.
+     * За замовчуванням — ні: помилки лише потрапляють до переліку необроблених (сценарій 3).
+     */
+    protected boolean pausesOnFailure() {
+        return false;
+    }
+
     /** Підсумок для користувача. */
     protected abstract String summary(OperationState state);
 
@@ -173,14 +183,30 @@ public abstract class FileOperation {
         progress(path, false);
     }
 
-    /** Об'єкт не вдалося обробити: запис до переліку з поясненням українською. */
+    /**
+     * Об'єкт не вдалося обробити: запис до переліку з поясненням українською. Якщо операція зупиняється
+     * на помилках, метод повертається після відповіді користувача, тому викликати його слід тоді,
+     * коли файли закрито, а тимчасовий файл прибрано.
+     */
     protected final void fail(Path path, IOException e) {
-        fail(path, FsException.from(e, path).getMessage());
+        fail(path, path, e);
+    }
+
+    /**
+     * @param path необроблений об'єкт
+     * @param at   де сталася помилка: у самому об'єкті чи в місці призначення
+     */
+    protected final void fail(Path path, Path at, IOException e) {
+        fail(path, FsException.from(e, at).getMessage());
     }
 
     protected final void fail(Path path, String reason) {
         discardPart();
-        failures.add(new Failure(path.toString(), reason));
+        Failure failure = new Failure(path.toString(), reason);
+        failures.add(failure);
+        if (pausesOnFailure()) {
+            context.lifecycle().confirmContinue(new FailureResponse(context.requestId(), failure));
+        }
     }
 
     protected final boolean cancelled() {

@@ -15,11 +15,13 @@ import io.github.spellmaster.shell.server.operation.state.OperationLifecycle;
 
 import java.io.IOException;
 import java.nio.file.AccessDeniedException;
+import java.nio.file.CopyOption;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -350,6 +352,16 @@ public abstract class FileOperation {
     }
 
     // ------------------------------------------------------------------ допоміжні статичні методи
+
+    /**
+     * Параметри переміщення файлу на його місце. Заміна атомарна: звичайний {@code Files.move}
+     * у Windows спершу видаляє наявний файл і лише потім переміщує, тож у разі збою він зник би.
+     */
+    protected static CopyOption[] replaceOptions(boolean replace) {
+        return replace
+                ? new CopyOption[]{StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE}
+                : new CopyOption[0];
+    }
 
     /** Відомості про об'єкт для повідомлення про конфлікт. */
     protected static FileInfo info(Path path) {

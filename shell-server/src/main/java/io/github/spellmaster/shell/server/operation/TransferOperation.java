@@ -6,14 +6,12 @@ import io.github.spellmaster.shell.server.fs.FsException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.nio.file.CopyOption;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
-import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.List;
@@ -264,15 +262,5 @@ abstract class TransferOperation extends FileOperation {
         } catch (IOException e) {
             return false;
         }
-    }
-
-    /**
-     * Параметри переміщення файлу на його місце. Заміна атомарна: звичайний {@code Files.move}
-     * у Windows спершу видаляє наявний файл і лише потім переміщує, тож у разі збою він зник би.
-     */
-    protected static CopyOption[] replaceOptions(boolean replace) {
-        return replace
-                ? new CopyOption[]{StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE}
-                : new CopyOption[0];
     }
 }

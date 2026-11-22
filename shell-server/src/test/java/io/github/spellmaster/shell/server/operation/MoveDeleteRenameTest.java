@@ -140,18 +140,60 @@ class MoveDeleteRenameTest {
     // ------------------------------------------------------------------ перейменування й створення каталогу
 
     @Test
-    void renamesAndReportsExistingName() throws IOException {
+    void renamesObject() throws IOException {
         Path a = write(tmp.resolve("draft.txt"), "d");
-        write(tmp.resolve("taken.txt"), "t");
         OperationResponse ok = new RenameOperation(a, "final.txt", f.context()).execute();
         assertEquals(OperationState.COMPLETED, ok.state());
         assertEquals("«draft.txt» перейменовано на «final.txt»", ok.message());
         assertEquals("d", read(tmp.resolve("final.txt")));
         assertEquals(tmp.resolve("final.txt").toString(), f.log.getFirst().target());
+    }
 
-        OperationResponse taken = new RenameOperation(tmp.resolve("final.txt"), "taken.txt", f.context()).execute();
-        assertEquals(OperationState.FAILED, taken.state());
-        assertEquals("«taken.txt» уже існує", taken.message());
+    @Test
+    void takenNameIsConflictResolvedByUser() throws IOException {
+        Path a = write(tmp.resolve("a.txt"), "a");
+        Path taken = write(tmp.resolve("taken.txt"), "t");
+
+        OperationResponse skip = new RenameOperation(a, "taken.txt", f.context(ConflictAction.SKIP)).execute();
+        assertEquals(OperationState.COMPLETED, skip.state());
+        assertEquals("«a.txt» не перейменовано; пропущено 1 об’єкт (уже існують)", skip.message());
+        assertEquals("t", read(taken));
+
+        OperationResponse cancel = new RenameOperation(a, "taken.txt", f.context(null)).execute();
+        assertEquals(OperationState.CANCELLED, cancel.state());
+        assertTrue(Files.exists(a));
+
+        OperationResponse rename = new RenameOperation(a, "taken.txt", f.context(ConflictAction.RENAME)).execute();
+        assertEquals("«a.txt» перейменовано на «taken (2).txt»", rename.message());
+        assertEquals(tmp.resolve("taken (2).txt").toString(), f.log.getLast().target());
+
+        Path second = tmp.resolve("taken (2).txt");
+        OperationResponse replace =
+                new RenameOperation(second, "taken.txt", f.context(ConflictAction.REPLACE)).execute();
+        assertEquals(OperationState.COMPLETED, replace.state(), replace.failures().toString());
+        assertEquals("a", read(taken));
+        assertFalse(Files.exists(second));
+        assertEquals(4, f.conflicts.size());
+    }
+
+    @Test
+    void directoryIsNeverReplacedByRename() throws IOException {
+        Path dir = Files.createDirectory(tmp.resolve("empty"));
+        Path other = Files.createDirectory(tmp.resolve("other"));
+        OperationResponse r = new RenameOperation(dir, "other", f.context(ConflictAction.REPLACE)).execute();
+        assertEquals(OperationState.FAILED, r.state());
+        assertTrue(Files.isDirectory(dir) && Files.isDirectory(other));
+        assertEquals(OperationState.FAILED,
+                new RenameOperation(dir, "empty.", f.context()).execute().state(), "крапка наприкінці імені");
+    }
+
+    @Test
+    void hardLinkToSameFileIsConflictAndNotLost() throws IOException {
+        Path a = write(tmp.resolve("a.txt"), "вміст");
+        Path link = Files.createLink(tmp.resolve("b.txt"), a);
+        OperationResponse r = new RenameOperation(a, "b.txt", f.context(ConflictAction.REPLACE)).execute();
+        assertEquals(OperationState.FAILED, r.state());
+        assertTrue(Files.exists(a) && Files.exists(link), "обидва імені лишаються");
     }
 
     @Test

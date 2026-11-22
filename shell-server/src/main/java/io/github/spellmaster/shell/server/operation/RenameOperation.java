@@ -10,7 +10,10 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.List;
 
-/** Перейменування одного файлу або каталогу в тому самому каталозі (ФВ-08). */
+/**
+ * Перейменування одного файлу або каталогу в тому самому каталозі (ФВ-08). Якщо нове ім'я зайняте,
+ * користувача запитують так само, як під час копіювання: замінити, пропустити або перейменувати.
+ */
 public final class RenameOperation extends FileOperation {
 
     private final Path source;
@@ -36,15 +39,11 @@ public final class RenameOperation extends FileOperation {
         if (!Files.exists(source, LinkOption.NOFOLLOW_LINKS)) {
             throw new OperationException(ErrorCode.NOT_FOUND, "«" + source + "» не знайдено");
         }
-        renamed = source.resolveSibling(newName);
-        try {
-            // в Windows зміна лише регістру («a.txt» → «A.txt») дає той самий файл — це не конфлікт
-            if (Files.exists(renamed, LinkOption.NOFOLLOW_LINKS) && !Files.isSameFile(source, renamed)) {
-                throw new OperationException(ErrorCode.ALREADY_EXISTS, "«" + newName + "» уже існує");
-            }
-        } catch (IOException e) {
-            throw new OperationException(ErrorCode.IO_ERROR, e.getMessage());
+        if (newName.endsWith(".") || newName.endsWith(" ")) {
+            throw new OperationException(ErrorCode.INVALID_ARGUMENT,
+                    "Ім’я не може закінчуватися крапкою чи пробілом");
         }
+        renamed = source.resolveSibling(newName);
     }
 
     @Override
@@ -56,14 +55,15 @@ public final class RenameOperation extends FileOperation {
     @Override
     protected void process(Path item) {
         try {
-            if (Files.exists(renamed, LinkOption.NOFOLLOW_LINKS) && Files.isSameFile(item, renamed)) {
-                // Зміна лише регістру в Windows: Files.move вважає це тим самим файлом і нічого не робить,
-                // тому перейменування виконується через тимчасове ім'я.
-                Path temp = item.resolveSibling(item.getFileName() + ".~ren" + System.nanoTime());
-                Files.move(item, temp);
-                Files.move(temp, renamed);
+            if (Files.exists(renamed, LinkOption.NOFOLLOW_LINKS) && sameEntry(item, renamed)) {
+                changeSpelling(item);
             } else {
-                Files.move(item, renamed);
+                Destination to = destination(item, renamed, Files.isDirectory(item, LinkOption.NOFOLLOW_LINKS));
+                if (to == null || cancelled()) {
+                    return;
+                }
+                Files.move(item, to.path(), replaceOptions(to.replace()));
+                renamed = to.path();
             }
             processed(item, 0);
         } catch (IOException e) {
@@ -71,11 +71,43 @@ public final class RenameOperation extends FileOperation {
         }
     }
 
+    /** Перейменований каталог — один об'єкт, хай скільки в ньому вмісту. */
+    @Override
+    protected long[] measure(Path path) {
+        return new long[]{1, 0};
+    }
+
+    /**
+     * Чи це той самий запис каталогу, названий інакше: у Windows імена не залежать від регістру.
+     * Жорстке посилання на той самий файл — інший запис, тобто конфлікт.
+     */
+    private static boolean sameEntry(Path a, Path b) throws IOException {
+        return a.toRealPath(LinkOption.NOFOLLOW_LINKS).equals(b.toRealPath(LinkOption.NOFOLLOW_LINKS));
+    }
+
+    /**
+     * Зміна лише регістру в Windows: {@code Files.move} вважає це тим самим файлом і нічого не робить,
+     * тому перейменування виконується через тимчасове ім'я.
+     */
+    private void changeSpelling(Path item) throws IOException {
+        Path temp = item.resolveSibling(item.getFileName() + ".~ren" + System.nanoTime());
+        Files.move(item, temp);
+        try {
+            Files.move(temp, renamed);
+        } catch (IOException e) {
+            Files.move(temp, item);
+            throw e;
+        }
+    }
+
     @Override
     protected String summary(OperationState state) {
-        return state == OperationState.COMPLETED
-                ? "«" + source.getFileName() + "» перейменовано на «" + newName + "»"
-                : "Не вдалося перейменувати «" + source.getFileName() + "»";
+        String from = "«" + source.getFileName() + "»";
+        if (processedItems() > skippedItems()) {
+            return from + " перейменовано на «" + renamed.getFileName() + "»" + tail(state);
+        }
+        return state == OperationState.FAILED ? "Не вдалося перейменувати " + from
+                : from + " не перейменовано" + tail(state);
     }
 
     @Override

@@ -30,7 +30,8 @@ public final class CopyOperation extends TransferOperation {
 
     @Override
     protected String summary(OperationState state) {
-        return "Скопійовано " + objects(processedItems() - skippedItems()) + " (" + size(doneBytes()) + ")"
+        long copied = processedItems() - skippedItems();
+        return "Скопійовано " + objects(copied) + " (" + size(doneBytes()) + ")"
                 + " у «" + target + "»" + tail(state);
     }
 }

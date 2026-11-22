@@ -98,9 +98,10 @@ public abstract class FileOperation {
         }
         OperationState state = lifecycle.state();
         String message = problem != null ? problem : summary(state);
-        OperationResponse result = new OperationResponse(context.requestId(), type(), state, processedItems,
-                failures, message);
-        context.log(new LogRecord(context.clock().instant(), type(), logSource(), logTarget(), state, message));
+        OperationResponse result = new OperationResponse(context.requestId(),
+                type(), state, processedItems, failures, message);
+        context.log(new LogRecord(context.clock().instant(), type(), logSource(),
+                logTarget(), state, message));
         return result;
     }
 

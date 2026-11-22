@@ -40,7 +40,7 @@ Java 21 · JavaFX 21 · Maven · SQLite (sqlite-jdbc) · Gson · JUnit 5 · TCP-
 Повідомлення передаються рядками JSON у кодуванні UTF-8 — одне повідомлення в рядку,
 тип визначає поле `type`. Клієнт нумерує запити (`id`), а сервер указує цей номер
 (`requestId`) у кожній відповіді, тож під час тривалої операції можна отримувати
-хід виконання, відповідати на конфлікт імен або скасувати її.
+хід виконання, відповідати на конфлікт імен і помилку об'єкта або скасувати її.
 
 ```
 → {"type":"login","id":1,"login":"admin","password":"…"}
@@ -52,7 +52,7 @@ Java 21 · JavaFX 21 · Maven · SQLite (sqlite-jdbc) · Gson · JUnit 5 · TCP-
 
 | Від клієнта | Від сервера |
 |---|---|
-| `login`, `command`, `cancel`, `conflict-decision` | `login-ok`, `directory`, `drives`, `progress`, `conflict`, `search-results`, `operation`, `log`, `bookmarks`, `text`, `error` |
+| `login`, `command`, `cancel`, `conflict-decision`, `continue` | `login-ok`, `directory`, `drives`, `progress`, `conflict`, `failure`, `search-results`, `operation`, `log`, `bookmarks`, `text`, `error` |
 
 Класи повідомлень і кодек — у пакеті `io.github.spellmaster.shell.common.protocol`.
 
@@ -88,9 +88,13 @@ Java 21 · JavaFX 21 · Maven · SQLite (sqlite-jdbc) · Gson · JUnit 5 · TCP-
   обсягу й наприкінці (поки обсяг невідомий, «усього» = -1);
 - якщо ім'я зайняте, операція надсилає `conflict` і чекає на `conflict-decision`:
   `REPLACE`, `SKIP` або `RENAME`; з `applyToAll` — для всіх наступних конфліктів операції;
+- якщо під час `copy` чи `move` об'єкт не вдалося обробити (бракує прав або місця, файл зайнятий),
+  операція надсилає `failure` і чекає: `continue` — перейти до наступного об'єкта
+  (з `applyToAll` — більше не зупинятися на помилках), `cancel` — скасувати;
+  `del` не зупиняється, а наводить перелік необробленого наприкінці;
 - `cancel` зупиняє операцію будь-коли, зокрема під час очікування; оброблене лишається,
   недокопійований файл прибирається, файл, який мали замінити, лишається цілим;
-- `cancel` і `conflict-decision` не мають окремого підтвердження: відповіддю є подальші
+- `cancel`, `conflict-decision` і `continue` не мають окремого підтвердження: відповіддю є подальші
   повідомлення операції, а `error` надходить, лише якщо запит виконати не можна;
 - керувати операцією може лише з'єднання, що її запустило; розрив з'єднання й зупинка
   сервера скасовують операції, результат записується в журнал;
@@ -99,7 +103,9 @@ Java 21 · JavaFX 21 · Maven · SQLite (sqlite-jdbc) · Gson · JUnit 5 · TCP-
 
 ```
 → {"type":"conflict-decision","id":3,"targetId":2,"action":"RENAME","applyToAll":true}
-→ {"type":"cancel","id":4,"targetId":2}
+← {"type":"failure","requestId":2,"failure":{"path":"C:\\Docs\\a.txt","reason":"…"}}
+→ {"type":"continue","id":4,"targetId":2,"applyToAll":false}
+→ {"type":"cancel","id":5,"targetId":2}
 ← {"type":"operation","requestId":2,"operation":"COPY","state":"CANCELLED","processed":5,"failures":[]}
 ```
 
@@ -165,7 +171,7 @@ java -jar shell-server.jar --help                 # довідка; --config <ф
 - [x] Файлова система сервера, Factory Method
 - [x] Мова команд оболонки, Interpreter
 - [x] Файлові операції: Template Method
-- [x] Стани операції (State): фонове виконання, хід, скасування, конфлікти імен
+- [x] Стани операції (State): фонове виконання, хід, скасування, конфлікти імен, пауза після помилки
 - [ ] Пошук, журнал операцій, закладки
 - [ ] Клієнт: з'єднання, головне вікно, файлові панелі
 - [ ] Файлові операції, командний рядок і пошук в інтерфейсі

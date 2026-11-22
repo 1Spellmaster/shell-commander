@@ -3,6 +3,7 @@ package io.github.spellmaster.shell.server.command;
 import io.github.spellmaster.shell.common.protocol.message.CancelRequest;
 import io.github.spellmaster.shell.common.protocol.message.ClientMessage;
 import io.github.spellmaster.shell.common.protocol.message.CommandRequest;
+import io.github.spellmaster.shell.common.protocol.message.ConflictAction;
 import io.github.spellmaster.shell.common.protocol.message.ConflictDecision;
 import io.github.spellmaster.shell.common.protocol.message.ErrorCode;
 import io.github.spellmaster.shell.common.protocol.message.ErrorResponse;
@@ -23,15 +24,24 @@ import java.util.logging.Logger;
 /**
  * Обробник запитів автентифікованого користувача: розбирає команду мовою оболонки
  * ({@link Parser}) і виконує отримане дерево виразів у контексті сеансу (шаблон Interpreter).
+ * Скасування й рішення щодо конфліктів передає операціям; окремої відповіді на них немає:
+ * відповіддю є подальші повідомлення самої операції, а помилкою — {@code error}.
  */
 public final class CommandProcessor implements RequestHandler {
 
     private static final Logger LOG = Logger.getLogger(CommandProcessor.class.getName());
 
-    /** Постачальник файлових операцій для запиту (операції надсилають хід і результат самі). */
-    @FunctionalInterface
+    /** Файлові операції сеансів (операції надсилають хід і результат самі). */
     public interface OperationsProvider {
         FileOperations forRequest(Session session, long requestId);
+
+        /** @return {@code false}, якщо в сеансі немає такої незавершеної операції */
+        boolean cancel(Session session, long requestId);
+
+        /** @return {@code false}, якщо операція не чекає на рішення */
+        boolean decide(Session session, long requestId, ConflictAction action, boolean applyToAll);
+
+        void sessionClosed(Session session);
     }
 
     private final FileSystemService fileSystem;
@@ -51,12 +61,29 @@ public final class CommandProcessor implements RequestHandler {
     public void handle(Session session, ClientMessage request) throws IOException {
         switch (request) {
             case CommandRequest c -> execute(session, c);
-            case CancelRequest c -> session.send(new ErrorResponse(c.id(), ErrorCode.INVALID_ARGUMENT,
-                    "Немає операції, запущеної запитом " + c.targetId()));
-            case ConflictDecision c -> session.send(new ErrorResponse(c.id(), ErrorCode.INVALID_ARGUMENT,
-                    "Немає операції, запущеної запитом " + c.targetId()));
+            case CancelRequest c -> cancel(session, c);
+            case ConflictDecision c -> decide(session, c);
             case LoginRequest l -> session.send(new ErrorResponse(l.id(), ErrorCode.INVALID_ARGUMENT,
                     "Вхід уже виконано"));
+        }
+    }
+
+    @Override
+    public void sessionClosed(Session session) {
+        operations.sessionClosed(session);
+    }
+
+    private void cancel(Session session, CancelRequest request) throws IOException {
+        if (!operations.cancel(session, request.targetId())) {
+            session.send(new ErrorResponse(request.id(), ErrorCode.INVALID_ARGUMENT,
+                    "Немає незавершеної операції, запущеної запитом " + request.targetId()));
+        }
+    }
+
+    private void decide(Session session, ConflictDecision request) throws IOException {
+        if (!operations.decide(session, request.targetId(), request.action(), request.applyToAll())) {
+            session.send(new ErrorResponse(request.id(), ErrorCode.INVALID_ARGUMENT,
+                    "Операція, запущена запитом " + request.targetId() + ", не чекає на рішення щодо конфлікту"));
         }
     }
 

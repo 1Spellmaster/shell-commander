@@ -1,22 +1,23 @@
 package io.github.spellmaster.shell.server.operation;
 
-import io.github.spellmaster.shell.common.model.FileInfo;
+import io.github.spellmaster.shell.common.model.OperationState;
 import io.github.spellmaster.shell.common.protocol.message.ConflictAction;
 import io.github.spellmaster.shell.common.protocol.message.ServerMessage;
 import io.github.spellmaster.shell.server.dao.LogRecord;
 import io.github.spellmaster.shell.server.dao.OperationLogDao;
+import io.github.spellmaster.shell.server.operation.state.OperationLifecycle;
 
 import java.time.Clock;
 import java.time.Duration;
 import java.util.Objects;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
- * Середовище виконання файлової операції: куди надсилати повідомлення клієнту, де записати журнал,
- * як розв'язувати конфлікти імен, чи не скасовано операцію.
+ * Середовище виконання файлової операції: куди надсилати повідомлення клієнту, де записати журнал
+ * і в якому вона стані ({@link OperationLifecycle}). Через нього операцією керують з іншого потоку:
+ * скасовують її й передають рішення користувача щодо конфліктів імен.
  */
 public final class OperationContext {
 
@@ -26,26 +27,24 @@ public final class OperationContext {
     private final long userId;
     private final Consumer<ServerMessage> sink;
     private final OperationLogDao log;
-    private final ConflictResolver conflicts;
     private final Clock clock;
     private final Duration progressInterval;
-    private final AtomicBoolean cancelled = new AtomicBoolean();
+    private final OperationLifecycle lifecycle;
 
     /**
      * @param requestId        номер запиту, яким запущено операцію
      * @param userId           користувач, від імені якого виконується операція
      * @param sink             надсилання повідомлень клієнту
      * @param log              журнал операцій або {@code null}, якщо журнал не ведеться
-     * @param conflicts        розв'язання конфліктів імен
      * @param progressInterval найменший проміжок між повідомленнями про хід виконання
      */
     public OperationContext(long requestId, long userId, Consumer<ServerMessage> sink, OperationLogDao log,
-                            ConflictResolver conflicts, Clock clock, Duration progressInterval) {
+                            Clock clock, Duration progressInterval) {
         this.requestId = requestId;
         this.userId = userId;
         this.sink = Objects.requireNonNull(sink, "sink");
         this.log = log;
-        this.conflicts = Objects.requireNonNull(conflicts, "conflicts");
+        this.lifecycle = new OperationLifecycle(sink);
         this.clock = Objects.requireNonNull(clock, "clock");
         this.progressInterval = Objects.requireNonNull(progressInterval, "progressInterval");
     }
@@ -79,16 +78,31 @@ public final class OperationContext {
         }
     }
 
-    ConflictAction resolve(FileInfo source, FileInfo existing) {
-        return conflicts.resolve(source, existing);
+    OperationLifecycle lifecycle() {
+        return lifecycle;
     }
 
-    /** Просить операцію зупинитися; вже оброблені об'єкти лишаються як є (ФВ-16). */
-    public void cancel() {
-        cancelled.set(true);
+    /** Поточний стан операції. */
+    public OperationState state() {
+        return lifecycle.state();
     }
 
-    public boolean isCancelled() {
-        return cancelled.get();
+    /**
+     * Скасовує операцію; вже оброблені об'єкти лишаються як є (ФВ-16).
+     *
+     * @return {@code false}, якщо операцію вже закінчено
+     */
+    public boolean cancel() {
+        return lifecycle.cancel();
+    }
+
+    /**
+     * Передає операції рішення користувача щодо конфлікту імен.
+     *
+     * @param applyToAll застосувати й до всіх наступних конфліктів цієї операції
+     * @return {@code false}, якщо операція не чекає на рішення
+     */
+    public boolean decide(ConflictAction action, boolean applyToAll) {
+        return lifecycle.decide(action, applyToAll);
     }
 }

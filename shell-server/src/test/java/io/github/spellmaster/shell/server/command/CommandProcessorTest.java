@@ -48,6 +48,7 @@ class CommandProcessorTest {
     Path tmp;
     private Path files;
     private ShellServer server;
+    private SessionOperations operations;
     private TestClient client;
 
     @BeforeEach
@@ -55,8 +56,9 @@ class CommandProcessorTest {
         Database db = Database.open(tmp.resolve("shell.db"));
         UserAccounts accounts = new UserAccounts(new JdbcUserDao(db), new PasswordHasher(1_000));
         accounts.addUser("admin", "secret1".toCharArray());
+        operations = new SessionOperations(new JdbcOperationLogDao(db));
         CommandProcessor processor = new CommandProcessor(new FileSystemService(), new JdbcBookmarkDao(db),
-                new JdbcOperationLogDao(db), new SessionOperations(new JdbcOperationLogDao(db)));
+                new JdbcOperationLogDao(db), operations);
         server = new ShellServer(0, accounts, processor);
         server.start();
 
@@ -73,6 +75,7 @@ class CommandProcessorTest {
     void tearDown() throws IOException {
         client.close();
         server.close();
+        operations.close();
     }
 
     private ServerMessage run(String command) throws IOException {

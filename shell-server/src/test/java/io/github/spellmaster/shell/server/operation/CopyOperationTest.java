@@ -146,7 +146,7 @@ class CopyOperationTest {
     }
 
     @Test
-    void answeringNothingCancelsOperation() throws IOException {
+    void cancellingOnConflictStopsOperation() throws IOException {
         Path a = write(src.resolve("a.txt"), "1");
         Path b = write(src.resolve("b.txt"), "2");
         write(dst.resolve("a.txt"), "old");

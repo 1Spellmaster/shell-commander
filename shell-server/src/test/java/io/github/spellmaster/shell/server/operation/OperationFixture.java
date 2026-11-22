@@ -2,6 +2,7 @@ package io.github.spellmaster.shell.server.operation;
 
 import io.github.spellmaster.shell.common.model.LogEntry;
 import io.github.spellmaster.shell.common.protocol.message.ConflictAction;
+import io.github.spellmaster.shell.common.protocol.message.ConflictResponse;
 import io.github.spellmaster.shell.common.protocol.message.ProgressResponse;
 import io.github.spellmaster.shell.common.protocol.message.ServerMessage;
 import io.github.spellmaster.shell.server.dao.LogFilter;
@@ -37,23 +38,31 @@ final class OperationFixture {
         }
     };
 
-    /** Контекст із заданою дією для всіх конфліктів ({@code null} — скасувати). */
+    /** Контекст, де клієнт на кожен конфлікт відповідає заданою дією ({@code null} — скасовує). */
     OperationContext context(ConflictAction action) {
-        return new OperationContext(7, 1, messages::add, logDao, (source, existing) -> {
-            conflicts.add(Path.of(source.path()));
-            return action;
-        }, Clock.systemUTC(), Duration.ZERO);
+        return answering(action, false);
     }
 
     /** Контекст, що скасовує операцію, щойно клієнт побачить перші скопійовані байти. */
     OperationContext cancellingAfterFirstBytes(ConflictAction action) {
+        return answering(action, true);
+    }
+
+    private OperationContext answering(ConflictAction action, boolean cancelOnBytes) {
         OperationContext[] self = new OperationContext[1];
         self[0] = new OperationContext(7, 1, message -> {
             messages.add(message);
-            if (message instanceof ProgressResponse p && p.processedBytes() > 0) {
+            if (message instanceof ConflictResponse question) {
+                conflicts.add(Path.of(question.source().path()));
+                if (action == null) {
+                    self[0].cancel();
+                } else {
+                    self[0].decide(action, false);
+                }
+            } else if (cancelOnBytes && message instanceof ProgressResponse p && p.processedBytes() > 0) {
                 self[0].cancel();
             }
-        }, logDao, (source, existing) -> action, Clock.systemUTC(), Duration.ZERO);
+        }, logDao, Clock.systemUTC(), Duration.ZERO);
         return self[0];
     }
 

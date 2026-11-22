@@ -57,8 +57,12 @@ public final class MkdirOperation extends FileOperation {
 
     @Override
     protected String summary(OperationState state) {
-        return state == OperationState.COMPLETED ? "Створено каталог «" + directory.getFileName() + "»"
-                : "Не вдалося створити каталог «" + directory.getFileName() + "»";
+        String name = "«" + directory.getFileName() + "»";
+        if (processedItems() > 0) {
+            return "Створено каталог " + name + tail(state);
+        }
+        return state == OperationState.CANCELLED ? "Створення каталогу " + name + " скасовано"
+                : "Не вдалося створити каталог " + name;
     }
 
     @Override

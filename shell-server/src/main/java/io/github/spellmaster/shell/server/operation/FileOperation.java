@@ -4,11 +4,14 @@ import io.github.spellmaster.shell.common.model.FileInfo;
 import io.github.spellmaster.shell.common.model.OperationState;
 import io.github.spellmaster.shell.common.model.OperationType;
 import io.github.spellmaster.shell.common.protocol.message.ConflictAction;
+import io.github.spellmaster.shell.common.protocol.message.ConflictResponse;
+import io.github.spellmaster.shell.common.protocol.message.ErrorCode;
 import io.github.spellmaster.shell.common.protocol.message.Failure;
 import io.github.spellmaster.shell.common.protocol.message.OperationResponse;
 import io.github.spellmaster.shell.common.protocol.message.ProgressResponse;
 import io.github.spellmaster.shell.server.dao.LogRecord;
 import io.github.spellmaster.shell.server.fs.FsException;
+import io.github.spellmaster.shell.server.operation.state.OperationLifecycle;
 
 import java.io.IOException;
 import java.nio.file.AccessDeniedException;
@@ -21,6 +24,8 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import java.util.stream.Collectors;
 
 /**
@@ -35,11 +40,14 @@ import java.util.stream.Collectors;
  *   <li>запис результату в журнал операцій і повідомлення клієнту.</li>
  * </ol>
  * Кроки 1–4 перевизначають підкласи (копіювання, переміщення, перейменування, видалення,
- * створення каталогу); послідовність кроків, облік оброблених об'єктів і помилок, перевірка
- * скасування, хід виконання й журнал реалізовано тут один раз. Помилка окремого об'єкта
- * не перериває операцію: об'єкт потрапляє до переліку необроблених (НФВ-02).
+ * створення каталогу); послідовність кроків, облік оброблених об'єктів і помилок, хід виконання
+ * й журнал реалізовано тут один раз. Помилка окремого об'єкта не перериває операцію: об'єкт
+ * потрапляє до переліку необроблених (НФВ-02). Чи продовжувати, чи повідомляти про хід, що робити
+ * з конфліктом імен і який результат, вирішує стан операції ({@link OperationLifecycle}, шаблон State).
  */
 public abstract class FileOperation {
+
+    private static final Logger LOG = Logger.getLogger(FileOperation.class.getName());
 
     protected final OperationContext context;
     private final List<Failure> failures = new ArrayList<>();
@@ -59,26 +67,35 @@ public abstract class FileOperation {
 
     /** Шаблонний метод: виконує операцію за незмінним алгоритмом і повертає результат. */
     public final OperationResponse execute() {
-        OperationState state;
-        String message;
+        OperationLifecycle lifecycle = context.lifecycle();
+        String problem = null;
+        lifecycle.start();
         try {
-            validate();
-            List<Path> items = prepare();
-            progress(null, true);
-            for (Path item : items) {
-                if (context.isCancelled()) {
-                    break;
+            if (lifecycle.canContinue()) {  // інакше скасовано ще до початку
+                progress(null, true);
+                validate();
+                List<Path> items = prepare();
+                progress(null, true);
+                for (Path item : items) {
+                    if (!lifecycle.canContinue()) {
+                        break;
+                    }
+                    process(item);
                 }
-                process(item);
+                finish();
+                progress(null, true);
             }
-            finish();
-            state = context.isCancelled() ? OperationState.CANCELLED
-                    : failures.isEmpty() ? OperationState.COMPLETED : OperationState.FAILED;
-            message = summary(state);
+            lifecycle.complete(!failures.isEmpty());
         } catch (OperationException e) {
-            state = OperationState.FAILED;
-            message = e.getMessage();
+            lifecycle.fail();
+            problem = e.getMessage();
+        } catch (RuntimeException e) {
+            LOG.log(Level.SEVERE, "Збій файлової операції " + type(), e);
+            lifecycle.fail();
+            problem = ErrorCode.INTERNAL_ERROR.title();
         }
+        OperationState state = lifecycle.state();
+        String message = problem != null ? problem : summary(state);
         OperationResponse result = new OperationResponse(context.requestId(), type(), state, processedItems,
                 failures, message);
         context.log(new LogRecord(context.clock().instant(), type(), logSource(), logTarget(), state, message));
@@ -164,7 +181,7 @@ public abstract class FileOperation {
     }
 
     protected final boolean cancelled() {
-        return context.isCancelled();
+        return !context.lifecycle().canContinue();
     }
 
     protected final long processedItems() {
@@ -195,7 +212,7 @@ public abstract class FileOperation {
         Instant now = context.clock().instant();
         if (force || !now.isBefore(lastProgress.plus(context.progressInterval()))) {
             lastProgress = now;
-            context.send(new ProgressResponse(context.requestId(), current == null ? null : current.toString(),
+            context.lifecycle().report(new ProgressResponse(context.requestId(), current == null ? null : current.toString(),
                     processedItems, totalItems, processedBytes + partialBytes, totalBytes));
         }
     }
@@ -219,10 +236,10 @@ public abstract class FileOperation {
         if (!Files.exists(dest, LinkOption.NOFOLLOW_LINKS)) {
             return new Destination(dest, false);
         }
-        ConflictAction action = context.resolve(info(source), info(dest));
+        ConflictAction action = context.lifecycle().resolveConflict(
+                new ConflictResponse(context.requestId(), info(source), info(dest)));
         if (action == null) {
-            context.cancel();
-            return null;
+            return null;  // поки операція чекала на відповідь, її скасували
         }
         return switch (action) {
             case SKIP -> {

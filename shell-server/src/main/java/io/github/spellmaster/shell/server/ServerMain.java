@@ -59,8 +59,9 @@ public final class ServerMain {
             }
             ServerLogging.configure(config.database().resolveSibling(LOG_FILE), out);
             JdbcOperationLogDao operationLog = new JdbcOperationLogDao(db);
+            SessionOperations operations = new SessionOperations(operationLog);
             CommandProcessor commands = new CommandProcessor(new FileSystemService(), new JdbcBookmarkDao(db),
-                    operationLog, new SessionOperations(operationLog));
+                    operationLog, operations);
             ShellServer server = new ShellServer(config.port(), accounts, commands);
             server.start();
             out.println(AppInfo.NAME + " server: порт " + server.port() + ", база даних " + db.file()
@@ -68,7 +69,10 @@ public final class ServerMain {
             if (accounts.count() == 0) {
                 out.println("Користувачів ще немає. Створіть першого: java -jar shell-server.jar --add-user <логін>");
             }
-            Runtime.getRuntime().addShutdownHook(new Thread(server::close, "shell-shutdown"));
+            Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+                server.close();
+                operations.close();  // незавершені операції скасовуються й записують журнал
+            }, "shell-shutdown"));
             server.awaitStop();
             return 0;
         } catch (BindException e) {

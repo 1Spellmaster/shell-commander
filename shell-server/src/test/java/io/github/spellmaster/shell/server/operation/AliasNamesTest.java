@@ -73,6 +73,26 @@ class AliasNamesTest {
         assertEquals(List.of("x."), children(tree), "решту вмісту видалено, «x.» лишився");
     }
 
+    /** У дереві «x» обробляється раніше за «x.», тому тут «x.» названо прямо, поки сусід ще на місці. */
+    @Test
+    void deletingNameDoesNotDeleteNeighbour() throws IOException {
+        OperationResponse r = new DeleteOperation(List.of(tree.resolve("x.")), f.context()).execute();
+
+        assertEquals("справжній", OperationFixture.read(tree.resolve("x").resolve("real.txt")));
+        assertEquals(1, r.failures().size(), r.failures().toString());
+    }
+
+    @Test
+    void movingNameDoesNotMoveNeighbour() throws IOException {
+        Path dst = Files.createDirectory(tmp.resolve("dst"));
+
+        OperationResponse r = new MoveOperation(List.of(tree.resolve("x.")), dst, f.context()).execute();
+
+        assertEquals("справжній", OperationFixture.read(tree.resolve("x").resolve("real.txt")));
+        assertEquals(List.of(), children(dst));
+        assertEquals(1, r.failures().size(), r.failures().toString());
+    }
+
     @Test
     void mergingMoveLeavesNameInSource() throws IOException {
         Path dst = Files.createDirectory(tmp.resolve("dst"));

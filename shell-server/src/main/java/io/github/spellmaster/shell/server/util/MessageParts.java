@@ -11,7 +11,7 @@ import java.util.function.ToLongFunction;
 public final class MessageParts {
 
     /**
-     * Символів тексту в одній частині. У JSON символ може зайняти до шести ({@code \\u2028}),
+     * Символів тексту в одній частині. У JSON символ може зайняти до шести (наприклад, U+2028),
      * тож навіть тоді частина менша за межу протоколу в 16 млн.
      */
     public static final long CHARS = 2_000_000;

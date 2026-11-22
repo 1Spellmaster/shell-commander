@@ -183,7 +183,7 @@ class ServerIntegrationTest {
     @Test
     void commandErrorsDoNotBreakConnection() throws Exception {
         try (Client c = admin()) {
-            for (String bad : List.of("format C:", "copy", "del \"\"", "cd \"незакрита", "dir C:\\a\"b\"",
+            for (String bad : List.of("format C:", "copy", "mkdir \"\"", "cd \"незакрита", "dir C:\\a\"b\"",
                     "find a:b", "log -limit 0")) {
                 assertInstanceOf(ErrorResponse.class, c.reply(bad, tmp), bad);
             }

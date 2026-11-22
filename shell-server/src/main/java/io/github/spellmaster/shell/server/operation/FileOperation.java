@@ -54,6 +54,8 @@ import java.util.stream.Collectors;
 public abstract class FileOperation {
 
     private static final Logger LOG = Logger.getLogger(FileOperation.class.getName());
+    /** Паузи перед повтором заміни, мс (разом близько третини секунди). */
+    private static final int[] BUSY_RETRY_MS = {5, 10, 20, 40, 80, 160};
 
     protected final OperationContext context;
     private final List<Failure> failures = new ArrayList<>();
@@ -308,7 +310,7 @@ public abstract class FileOperation {
         }
         try {
             // інший запис шляху (посилання, коротке ім'я) може вказувати на саме джерело
-            if (Files.isSameFile(source, dest)) {
+            if (sameFile(source, dest)) {
                 fail(source, "Не можна замінити файл самим собою");
                 return false;
             }
@@ -318,11 +320,46 @@ public abstract class FileOperation {
             }
             fail(source, e);
             return false;
+        } catch (AccessDeniedException e) {
+            // система не повідомляє, якому з двох шляхів бракує прав
+            fail(source, "Немає доступу до «" + source + "» або «" + dest + "»");
+            return false;
         } catch (IOException e) {
             fail(source, e);
             return false;
         }
         return true;
+    }
+
+    private boolean sameFile(Path source, Path dest) throws IOException {
+        for (int attempt = 0; ; attempt++) {
+            try {
+                return Files.isSameFile(source, dest);
+            } catch (AccessDeniedException e) {
+                if (!pauseBeforeRetry(attempt)) {
+                    throw e;
+                }
+            }
+        }
+    }
+
+    /**
+     * Поки файл замінює інший клієнт, Windows на мить відмовляє в доступі до нього, тому дію повторюють.
+     *
+     * @param attempt скільки повторів уже було
+     * @return {@code false}, якщо повторювати більше не треба
+     */
+    protected final boolean pauseBeforeRetry(int attempt) {
+        if (attempt >= BUSY_RETRY_MS.length || cancelled()) {
+            return false;
+        }
+        try {
+            Thread.sleep(BUSY_RETRY_MS[attempt]);
+            return true;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
     }
 
     /**

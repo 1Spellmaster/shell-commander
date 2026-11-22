@@ -34,8 +34,6 @@ abstract class TransferOperation extends FileOperation {
     protected static final long TAKEN = -2;
     /** Скільки разів поспіль місце призначення можуть зайняти інші, перш ніж це стане помилкою. */
     protected static final int MAX_ATTEMPTS = 20;
-    /** Паузи між спробами заміни, мс (разом близько третини секунди). */
-    private static final int[] REPLACE_RETRY_MS = {5, 10, 20, 40, 80, 160};
 
     /** Посилання на каталог не копіюється: його вміст належить іншому каталогу, а обхід міг би зациклитися. */
     protected static final String LINK_NOT_COPIED = "Посилання на каталог не копіюється";
@@ -139,13 +137,15 @@ abstract class TransferOperation extends FileOperation {
                     }
                     Path d = dest.resolve(source.relativize(dir).toString());
                     try {
+                        // саме в такому порядку: каталог, який інший клієнт створює зараз, — не конфлікт
+                        boolean taken = Files.exists(d, LinkOption.NOFOLLOW_LINKS);
                         if (Files.isDirectory(d)) {
                             if (within(d, source)) {
                                 fail(dir, intoItself(dir));
                                 return FileVisitResult.SKIP_SUBTREE;
                             }
                             processed(dir, 0);  // однойменний каталог: об'єднання вмісту
-                        } else if (Files.exists(d, LinkOption.NOFOLLOW_LINKS)) {
+                        } else if (taken) {
                             Destination to = destination(dir, d, true);
                             if (to != null) {
                                 copyTree(dir, to.path());  // каталог дістав інше ім'я
@@ -317,13 +317,7 @@ abstract class TransferOperation extends FileOperation {
                 Files.move(from, to.path(), replaceOptions(to.replace()));
                 return;
             } catch (AccessDeniedException e) {
-                if (!to.replace() || attempt == REPLACE_RETRY_MS.length || cancelled() || readOnly(to.path())) {
-                    throw e;
-                }
-                try {
-                    Thread.sleep(REPLACE_RETRY_MS[attempt]);
-                } catch (InterruptedException interrupted) {
-                    Thread.currentThread().interrupt();
+                if (!to.replace() || readOnly(to.path()) || !pauseBeforeRetry(attempt)) {
                     throw e;
                 }
             }

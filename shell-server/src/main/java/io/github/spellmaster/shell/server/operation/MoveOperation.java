@@ -65,11 +65,13 @@ public final class MoveOperation extends TransferOperation {
         }
         boolean link = isLink(source, attrs);
         boolean tree = attrs.isDirectory() && !link;
+        // спершу «чи зайнято», потім «чи каталог»: каталог, який інший клієнт створює зараз, — не конфлікт
+        boolean taken = Files.exists(dest, LinkOption.NOFOLLOW_LINKS);
         if (tree && Files.isDirectory(dest)) {
             moveContent(source, dest);
             return;
         }
-        Destination to = destination(source, dest, attrs.isDirectory());
+        Destination to = taken ? destination(source, dest, attrs.isDirectory()) : new Destination(dest, false);
         if (to == null || cancelled()) {
             return;
         }

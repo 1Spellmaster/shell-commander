@@ -236,6 +236,8 @@ class ServerIntegrationTest {
 
         for (Flow flow : flows) {
             assertEquals(List.of(), flow.result().failures());
+            assertFalse(flow.result().message().contains("пропущено"),
+                    "однойменний каталог — об'єднання, а не конфлікт: " + flow.result().message());
         }
         try (Stream<Path> copied = Files.walk(dst.resolve("tree"))) {
             assertEquals(1 + 2 * 30, copied.count());
@@ -243,7 +245,7 @@ class ServerIntegrationTest {
     }
 
     /** Однакові імена з різним вмістом: файли не псуються, тимчасових не лишається. */
-    @ParameterizedTest
+    @ParameterizedTest(name = "{0}")
     @EnumSource(ConflictAction.class)
     void sameNamesCopiedByEveryoneAtOnceStayIntact(ConflictAction action) throws Exception {
         int files = 12;

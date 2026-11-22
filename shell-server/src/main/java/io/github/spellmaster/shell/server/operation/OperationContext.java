@@ -36,7 +36,9 @@ public final class OperationContext {
      * @param userId           користувач, від імені якого виконується операція
      * @param sink             надсилання повідомлень клієнту
      * @param log              журнал операцій або {@code null}, якщо журнал не ведеться
-     * @param progressInterval найменший проміжок між повідомленнями про хід виконання
+     * @param clock            час для журналу й часовий пояс, у якому пошук порівнює дати зміни
+     * @param progressInterval найменший проміжок між повідомленнями про хід виконання і між частинами
+     *                         результатів пошуку, якщо частина ще не повна
      */
     public OperationContext(long requestId, long userId, Consumer<ServerMessage> sink, OperationLogDao log,
                             Clock clock, Duration progressInterval) {

@@ -34,6 +34,7 @@ public abstract class OperationCreator {
         creators.put(OperationType.RENAME, new RenameCreator());
         creators.put(OperationType.DELETE, new DeleteCreator());
         creators.put(OperationType.MKDIR, new MkdirCreator());
+        creators.put(OperationType.FIND, new SearchCreator());
         return Map.copyOf(creators);
     }
 
@@ -75,6 +76,14 @@ public abstract class OperationCreator {
         @Override
         protected FileOperation createOperation(OperationRequest r, OperationContext context) {
             return new MkdirOperation(r.sources().getFirst(), context);
+        }
+    }
+
+    /** Творець пошуку. */
+    public static final class SearchCreator extends OperationCreator {
+        @Override
+        protected FileOperation createOperation(OperationRequest r, OperationContext context) {
+            return new SearchOperation(r.criteria(), context);
         }
     }
 }

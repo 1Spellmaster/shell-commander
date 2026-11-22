@@ -2,7 +2,6 @@ package io.github.spellmaster.shell.server.operation;
 
 import io.github.spellmaster.shell.common.model.OperationType;
 import io.github.spellmaster.shell.common.model.SearchCriteria;
-import io.github.spellmaster.shell.common.protocol.message.ErrorCode;
 import io.github.spellmaster.shell.server.interpreter.CommandException;
 import io.github.spellmaster.shell.server.interpreter.FileOperations;
 
@@ -65,7 +64,6 @@ public final class OperationLauncher implements FileOperations {
 
     @Override
     public void find(SearchCriteria criteria) throws CommandException {
-        throw new CommandException(ErrorCode.INVALID_ARGUMENT,
-                "Команду «find» розпізнано, але пошук на сервері не підключено");
+        launch(OperationRequest.search(criteria));
     }
 }

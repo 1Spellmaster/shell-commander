@@ -228,7 +228,7 @@ class MoveDeleteRenameTest {
         Path dst = Files.createDirectory(tmp.resolve("dst"));
         OperationContext ctx = f.context();
         var creators = OperationCreator.standard();
-        assertEquals(java.util.EnumSet.complementOf(java.util.EnumSet.of(OperationType.FIND)), creators.keySet());
+        assertEquals(java.util.EnumSet.allOf(OperationType.class), creators.keySet());
 
         OperationRequest copy = new OperationRequest(OperationType.COPY, List.of(a), dst, null);
         assertInstanceOf(CopyOperation.class, creators.get(OperationType.COPY).createOperation(copy, ctx));
@@ -237,6 +237,10 @@ class MoveDeleteRenameTest {
         assertInstanceOf(MkdirOperation.class, creators.get(OperationType.MKDIR).createOperation(copy, ctx));
         assertInstanceOf(RenameOperation.class, creators.get(OperationType.RENAME)
                 .createOperation(new OperationRequest(OperationType.RENAME, List.of(a), null, "b.txt"), ctx));
+        var criteria = new io.github.spellmaster.shell.common.model.SearchCriteria();
+        criteria.setStartDirectory(tmp.toString());
+        assertInstanceOf(SearchOperation.class, creators.get(OperationType.FIND)
+                .createOperation(OperationRequest.search(criteria), ctx));
 
         OperationResponse r = creators.get(OperationType.COPY).run(copy, ctx);
         assertEquals(OperationState.COMPLETED, r.state());

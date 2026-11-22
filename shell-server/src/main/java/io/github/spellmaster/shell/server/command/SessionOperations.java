@@ -19,8 +19,9 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
- * Файлові операції сеансів: виконуються у фоні, а хід, запитання про конфлікти й результат
- * надсилаються клієнту, який запустив операцію.
+ * Файлові операції сеансів, зокрема пошук: виконуються у фоні, а хід, запитання про конфлікти,
+ * знайдені об'єкти й результат надсилаються клієнту, який запустив операцію. Дати в критеріях пошуку
+ * задаються в часовому поясі сервера, як і в команді {@code log}.
  */
 public final class SessionOperations implements CommandProcessor.OperationsProvider, AutoCloseable {
 
@@ -40,7 +41,7 @@ public final class SessionOperations implements CommandProcessor.OperationsProvi
     @Override
     public FileOperations forRequest(Session session, long requestId) {
         OperationContext context = new OperationContext(requestId, session.user().id(),
-                message -> send(session, requestId, message), log, Clock.systemUTC(), PROGRESS_INTERVAL);
+                message -> send(session, requestId, message), log, Clock.systemDefaultZone(), PROGRESS_INTERVAL);
         return new OperationLauncher(creators, context, runner, session.id());
     }
 

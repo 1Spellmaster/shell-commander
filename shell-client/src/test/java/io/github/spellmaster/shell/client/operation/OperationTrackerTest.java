@@ -1,6 +1,7 @@
 package io.github.spellmaster.shell.client.operation;
 
 import io.github.spellmaster.shell.client.connection.Connection;
+import io.github.spellmaster.shell.common.model.FileInfo;
 import io.github.spellmaster.shell.common.model.OperationState;
 import io.github.spellmaster.shell.common.model.OperationType;
 import io.github.spellmaster.shell.common.protocol.message.ConflictAction;
@@ -209,6 +210,20 @@ class OperationTrackerTest {
         assertEquals("b", Files.readString(work.resolve("b.txt")));
     }
 
+    @Test
+    void searchResultsArriveBeforeResult() throws Exception {
+        Path sub = Files.createDirectories(work.resolve("a").resolve("b"));
+        Files.writeString(work.resolve("1.txt"), "1");
+        Files.writeString(sub.resolve("2.txt"), "2");
+        Files.writeString(sub.resolve("3.log"), "3");
+        Events events = new Events();
+        OperationTracker.start(connection, "find *.txt", work.toString(), events);
+        OperationTracker.Result result = events.result();
+        assertEquals(OperationState.COMPLETED, result.state(), result.message());
+        assertEquals(List.of("1.txt", "2.txt"), events.found.stream().map(FileInfo::name).sorted().toList());
+        assertEquals(2, result.processed());
+    }
+
     /** Довгий перелік помилок приходить частинами: повний — це всі частини й остання в результаті. */
     @Test
     void failurePartsAreJoinedInOrder() throws Exception {
@@ -232,6 +247,12 @@ class OperationTrackerTest {
     private static final class Events implements OperationTracker.View {
         private final BlockingQueue<Asked> questions = new LinkedBlockingQueue<>();
         private final BlockingQueue<OperationTracker.Result> results = new LinkedBlockingQueue<>();
+        private final List<FileInfo> found = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+        @Override
+        public void found(List<FileInfo> part) {
+            found.addAll(part);
+        }
 
         @Override
         public void conflict(ConflictResponse conflict, OperationTracker.Question question) {

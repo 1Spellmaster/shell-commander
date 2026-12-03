@@ -3,6 +3,7 @@ package io.github.spellmaster.shell.client.operation;
 import io.github.spellmaster.shell.client.connection.Connection;
 import io.github.spellmaster.shell.client.connection.ConnectionException;
 import io.github.spellmaster.shell.client.connection.ResponseHandler;
+import io.github.spellmaster.shell.common.model.FileInfo;
 import io.github.spellmaster.shell.common.model.OperationState;
 import io.github.spellmaster.shell.common.protocol.message.ConflictAction;
 import io.github.spellmaster.shell.common.protocol.message.ConflictResponse;
@@ -12,6 +13,7 @@ import io.github.spellmaster.shell.common.protocol.message.FailureResponse;
 import io.github.spellmaster.shell.common.protocol.message.FailuresResponse;
 import io.github.spellmaster.shell.common.protocol.message.OperationResponse;
 import io.github.spellmaster.shell.common.protocol.message.ProgressResponse;
+import io.github.spellmaster.shell.common.protocol.message.SearchResponse;
 import io.github.spellmaster.shell.common.protocol.message.ServerMessage;
 
 import java.util.ArrayList;
@@ -34,6 +36,10 @@ public final class OperationTracker implements ResponseHandler {
 
         /** Хід виконання. */
         default void progress(ProgressResponse progress) {
+        }
+
+        /** Чергова частина результатів пошуку. */
+        default void found(List<FileInfo> part) {
         }
 
         /** У каталозі призначення вже є об'єкт із таким іменем; операція чекає на відповідь. */
@@ -193,6 +199,7 @@ public final class OperationTracker implements ResponseHandler {
             case ConflictResponse c -> view.conflict(c, ask(c.requestId()));
             case FailureResponse f -> view.failure(f.failure(), ask(f.requestId()));
             case FailuresResponse f -> collect(f.failures());
+            case SearchResponse s -> view.found(s.found());
             case OperationResponse o -> {
                 collect(o.failures());
                 finish(new Result(o.state(), o.processed(), allFailures(), o.message(), false));

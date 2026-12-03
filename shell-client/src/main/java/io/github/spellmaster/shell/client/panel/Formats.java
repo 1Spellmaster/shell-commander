@@ -37,6 +37,15 @@ public final class Formats {
         return String.format(UKRAINIAN, "%.1f %s", value, UNITS[unit]);
     }
 
+    /** Кількість об'єктів з узгодженим словом: «1 об'єкт», «3 об'єкти», «12 об'єктів». */
+    public static String objects(long count) {
+        long tens = count % 100;
+        long ones = count % 10;
+        String word = tens >= 11 && tens <= 14 || ones == 0 || ones >= 5 ? "об'єктів"
+                : ones == 1 ? "об'єкт" : "об'єкти";
+        return count + " " + word;
+    }
+
     /** Дата зміни в часовому поясі комп'ютера користувача. */
     public static String date(Instant time, ZoneId zone) {
         return DATE.format(time.atZone(zone));

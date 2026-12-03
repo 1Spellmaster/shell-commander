@@ -82,7 +82,11 @@ public record ClientConfig(String host, int port, String login) {
             Files.createDirectories(dir);
         }
         try (Writer out = Files.newBufferedWriter(file, StandardCharsets.UTF_8)) {
-            p.store(out, "Shell: адреса сервера й останній логін");
+            // Properties.store записав би кирилицю коментаря як \\uXXXX, тож коментар пишеться окремо
+            String nl = System.lineSeparator();
+            out.write("# Налаштування клієнта Shell" + nl
+                    + "# host - адреса сервера, port - його порт, login - останній логін (пароль не зберігається)" + nl);
+            p.store(out, null);
         }
     }
 

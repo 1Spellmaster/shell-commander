@@ -45,6 +45,9 @@ class ClientSettingsTest {
 
         assertEquals(new ClientConfig("192.168.1.10", 7100, "Марія"), ClientConfig.load(file));
         assertFalse(Files.readString(file).toLowerCase().contains("password"));
+        String text = Files.readString(file);
+        assertTrue(text.startsWith("# Налаштування клієнта Shell"), "коментар читається в «Блокноті»: " + text);
+        assertTrue(text.contains("login=Марія"), "кирилиця без \\uXXXX: " + text);
     }
 
     @Test

@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<assembly xmlns="http://maven.apache.org/ASSEMBLY/2.2.0"
+          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+          xsi:schemaLocation="http://maven.apache.org/ASSEMBLY/2.2.0 https://maven.apache.org/xsd/assembly-2.2.0.xsd">
+    <!--
+      Пакет розгортання (п. 1.8 розділу 1): сервер і клієнт — окремі папки, бо їх ставлять на різні комп'ютери.
+      Скрипти й налаштування — з переведенням рядків Windows, бо їх відкривають «Блокнотом» і cmd.exe.
+    -->
+    <id>distribution</id>
+    <formats>
+        <format>zip</format>
+    </formats>
+    <includeBaseDirectory>true</includeBaseDirectory>
+
+    <dependencySets>
+        <dependencySet>
+            <outputDirectory>server</outputDirectory>
+            <includes>
+                <include>io.github.spellmaster:shell-server:jar:all</include>
+            </includes>
+            <outputFileNameMapping>shell-server.jar</outputFileNameMapping>
+            <useProjectArtifact>false</useProjectArtifact>
+            <useTransitiveDependencies>false</useTransitiveDependencies>
+        </dependencySet>
+        <dependencySet>
+            <outputDirectory>client</outputDirectory>
+            <includes>
+                <include>io.github.spellmaster:shell-client:jar:all</include>
+            </includes>
+            <outputFileNameMapping>shell-client.jar</outputFileNameMapping>
+            <useProjectArtifact>false</useProjectArtifact>
+            <useTransitiveDependencies>false</useTransitiveDependencies>
+        </dependencySet>
+    </dependencySets>
+
+    <fileSets>
+        <!-- у текстовому описі підставляється версія; скрипти не фільтруються: у них є «@» і «%» -->
+        <fileSet>
+            <directory>src/dist</directory>
+            <outputDirectory/>
+            <includes>
+                <include>*.txt</include>
+            </includes>
+            <lineEnding>crlf</lineEnding>
+            <filtered>true</filtered>
+        </fileSet>
+        <fileSet>
+            <directory>src/dist</directory>
+            <outputDirectory/>
+            <excludes>
+                <exclude>*.txt</exclude>
+            </excludes>
+            <lineEnding>crlf</lineEnding>
+        </fileSet>
+    </fileSets>
+</assembly>

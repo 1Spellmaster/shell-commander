@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>io.github.spellmaster</groupId>
+        <artifactId>shell-commander</artifactId>
+        <version>1.0.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>shell-dist</artifactId>
+    <packaging>pom</packaging>
+    <name>Shell :: distribution</name>
+    <description>Пакет для розгортання (п. 1.8): shell-server.jar і shell-client.jar з налаштуваннями й скриптами запуску</description>
+
+    <dependencies>
+        <dependency>
+            <groupId>io.github.spellmaster</groupId>
+            <artifactId>shell-server</artifactId>
+            <version>${project.version}</version>
+            <classifier>all</classifier>
+        </dependency>
+        <dependency>
+            <groupId>io.github.spellmaster</groupId>
+            <artifactId>shell-client</artifactId>
+            <version>${project.version}</version>
+            <classifier>all</classifier>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <!-- target/shell-<версія>.zip: папки server і client -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-assembly-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>distribution</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>single</goal>
+                        </goals>
+                        <configuration>
+                            <finalName>shell-${project.version}</finalName>
+                            <appendAssemblyId>false</appendAssemblyId>
+                            <descriptors>
+                                <descriptor>src/assembly/distribution.xml</descriptor>
+                            </descriptors>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>

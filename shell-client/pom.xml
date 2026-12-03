@@ -38,6 +38,11 @@
 
     <build>
         <plugins>
+            <!-- shell-client.jar з усіма залежностями, зокрема JavaFX для Windows -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-shade-plugin</artifactId>
+            </plugin>
             <!-- запуск з командного рядка: mvnw -pl shell-client javafx:run -->
             <plugin>
                 <groupId>org.openjfx</groupId>

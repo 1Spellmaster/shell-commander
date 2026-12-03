@@ -70,6 +70,8 @@ public final class FilePanel extends BorderPane {
     private final Consumer<FilePanel> onActivated;
     private BiConsumer<FilePanel, Boolean> onGroupMarking = (p, select) -> { };
     private long loading;
+    /** Панель чекає на вміст каталогу: рядок підсумку показує «Завантаження…». */
+    private boolean waiting;
     private final ReadOnlyStringWrapper shownDirectory = new ReadOnlyStringWrapper();
     private boolean syncingDrive;
     private boolean syncingSort;
@@ -295,10 +297,12 @@ public final class FilePanel extends BorderPane {
 
                 @Override
                 public void onConnectionLost(String reason) {
+                    waiting = false;
                     summary.setText(reason);
                 }
             });
             loading = id;
+            waiting = true;
             summary.setText("Завантаження…");
         } catch (ConnectionException e) {
             summary.setText(e.getMessage());
@@ -306,6 +310,7 @@ public final class FilePanel extends BorderPane {
     }
 
     private void loaded(String directory, String parent, List<FileInfo> entries, String select) {
+        waiting = false;
         model.show(directory, parent, entries);
         shownDirectory.set(directory);
         showPath(directory);
@@ -315,6 +320,7 @@ public final class FilePanel extends BorderPane {
 
     /** Помилка переходу (наприклад, диск недоступний): панель лишається, де була (сценарій 1). */
     private void failed(String message) {
+        waiting = false;
         showPath(model.directory() == null ? "" : model.directory());
         syncDrive(model.directory());
         showSummary();
@@ -394,6 +400,9 @@ public final class FilePanel extends BorderPane {
                         syncingDrive = false;
                     }
                     syncDrive(model.directory());
+                    if (!waiting && model.directory() != null) {
+                        showSummary();  // вміст каталогу міг надійти раніше за диски: тепер видно й вільне місце
+                    }
                     if (then != null) {
                         then.accept(r.drives());
                     }

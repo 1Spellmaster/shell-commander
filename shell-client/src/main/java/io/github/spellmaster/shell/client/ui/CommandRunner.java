@@ -6,6 +6,7 @@ import io.github.spellmaster.shell.client.connection.ResponseHandler;
 import io.github.spellmaster.shell.client.console.CommandKind;
 import io.github.spellmaster.shell.client.console.ConsoleFormat;
 import io.github.spellmaster.shell.common.model.FileInfo;
+import io.github.spellmaster.shell.common.model.OperationType;
 import io.github.spellmaster.shell.common.protocol.message.BookmarksResponse;
 import io.github.spellmaster.shell.common.protocol.message.DirectoryResponse;
 import io.github.spellmaster.shell.common.protocol.message.DrivesResponse;
@@ -44,6 +45,11 @@ final class CommandRunner {
         String directory = panel.directory();
         console.echo(directory, command);
         CommandKind kind = CommandKind.of(command);
+        if (kind.operation() == OperationType.DELETE && !OperationDialogs.confirm(window.stage(), "Видалення",
+                "Виконати видалення?", command + "\n\nВидалені об’єкти не потрапляють до кошика.", "Видалити")) {
+            console.print("Видалення скасовано");  // НФВ-04: небезпечна дія — лише після підтвердження
+            return;
+        }
         switch (kind.category()) {
             case OPERATION, FIND -> operations.typed(command, kind.operation(), panel);
             case NAVIGATE -> send(command, directory, new Output(panel, true));

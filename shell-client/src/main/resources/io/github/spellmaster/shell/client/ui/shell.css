@@ -52,3 +52,13 @@
 .command-input {
     -fx-font-family: "Consolas", "Courier New", monospace;
 }
+
+/* вікно пошуку */
+.form-error {
+    -fx-text-fill: #c00000;
+}
+
+.hint {
+    -fx-text-fill: #666666;
+    -fx-font-size: 11px;
+}

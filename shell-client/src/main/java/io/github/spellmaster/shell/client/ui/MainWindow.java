@@ -70,6 +70,7 @@ public final class MainWindow {
     private final CommandConsole console;
     private final CommandRunner runner;
     private final SplitPane workspace;
+    private final SearchWindow search;
     private final Menu files = new Menu("Файли");
     private final HBox functionKeys;
     private final MenuItem connect = new MenuItem("Підключитися…");
@@ -135,6 +136,7 @@ public final class MainWindow {
             }
         });
         stage.setScene(scene);
+        search = new SearchWindow(this, connection, console);  // після сцени: бере її стилі
         activate(left);
         showStatus(ConnectionStatus.DISCONNECTED, null, null);
     }
@@ -190,7 +192,9 @@ public final class MainWindow {
                 item("Перейменувати…", new KeyCodeCombination(KeyCode.F6, KeyCombination.SHIFT_DOWN),
                         operations::renameInPlace),
                 item("Створити каталог…", new KeyCodeCombination(KeyCode.F7), operations::mkdir),
-                item("Видалити…", new KeyCodeCombination(KeyCode.F8), operations::delete));
+                item("Видалити…", new KeyCodeCombination(KeyCode.F8), operations::delete),
+                new SeparatorMenuItem(),
+                item("Пошук…", new KeyCodeCombination(KeyCode.F7, KeyCombination.ALT_DOWN), this::showSearch));
         Menu view = new Menu("Вигляд", null,
                 item("Оновити", new KeyCodeCombination(KeyCode.R, KeyCombination.SHORTCUT_DOWN), () -> active.refresh()),
                 hidden, sort, new SeparatorMenuItem(),
@@ -227,14 +231,14 @@ public final class MainWindow {
         return b;
     }
 
-    /** Нижня панель кнопок, що дублюють функціональні клавіші. Пошук (Alt+F7) з'явиться на кроці 18. */
+    /** Нижня панель кнопок, що дублюють функціональні клавіші. */
     private HBox functionKeys() {
         HBox bar = new HBox(4,
                 functionKey("F5 Копіювати", operations::copy),
                 functionKey("F6 Перемістити", operations::move),
                 functionKey("F7 Каталог", operations::mkdir),
                 functionKey("F8 Видалити", operations::delete),
-                functionKey("Alt+F7 Пошук", null));
+                functionKey("Alt+F7 Пошук", this::showSearch));
         bar.getStyleClass().add("function-keys");
         bar.setPadding(new Insets(3));
         return bar;
@@ -244,14 +248,10 @@ public final class MainWindow {
         Button b = new Button(text);
         b.setMaxWidth(Double.MAX_VALUE);
         b.setFocusTraversable(false);
-        if (action == null) {
-            b.setDisable(true);
-        } else {
-            b.setOnAction(e -> {
-                action.run();
-                active.focus();
-            });
-        }
+        b.setOnAction(e -> {
+            active.focus();
+            action.run();
+        });
         HBox.setHgrow(b, Priority.ALWAYS);
         return b;
     }
@@ -321,6 +321,15 @@ public final class MainWindow {
             }
         });
         panel.focus();
+    }
+
+    /** Alt+F7 (ФВ-11). */
+    private void showSearch() {
+        search.show();
+    }
+
+    SearchWindow search() {
+        return search;
     }
 
     // ------------------------------------------------------------------ командний рядок (ФВ-13)

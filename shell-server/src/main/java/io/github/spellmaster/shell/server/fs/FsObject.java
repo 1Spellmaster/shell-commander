@@ -4,8 +4,7 @@ import java.nio.file.Path;
 
 /**
  * Об'єкт файлової системи сервера: файл, каталог або диск.
- * Це «продукт» шаблону Factory Method — об'єкти створюють нащадки {@link FsObjectCreator},
- * а код сервера працює з ними через цей інтерфейс.
+ * Об'єкти створює {@link FsObjects}, а код сервера працює з ними через цей інтерфейс.
  */
 public sealed interface FsObject permits FileObject, DirectoryObject, DriveObject {
 

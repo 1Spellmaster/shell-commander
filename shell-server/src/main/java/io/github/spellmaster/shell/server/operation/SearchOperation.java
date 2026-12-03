@@ -7,13 +7,11 @@ import io.github.spellmaster.shell.common.model.OperationType;
 import io.github.spellmaster.shell.common.model.SearchCriteria;
 import io.github.spellmaster.shell.common.protocol.message.ErrorCode;
 import io.github.spellmaster.shell.common.protocol.message.SearchResponse;
-import io.github.spellmaster.shell.server.fs.DirectoryCreator;
 import io.github.spellmaster.shell.server.fs.DirectoryObject;
-import io.github.spellmaster.shell.server.fs.FileCreator;
 import io.github.spellmaster.shell.server.fs.FileObject;
 import io.github.spellmaster.shell.server.fs.FsException;
 import io.github.spellmaster.shell.server.fs.FsObject;
-import io.github.spellmaster.shell.server.fs.FsObjectCreator;
+import io.github.spellmaster.shell.server.fs.FsObjects;
 import io.github.spellmaster.shell.server.fs.PathNames;
 
 import java.io.IOException;
@@ -53,8 +51,6 @@ public final class SearchOperation extends FileOperation {
 
     private final SearchCriteria criteria;
     private final Path start;
-    private final FsObjectCreator fileCreator = new FileCreator();
-    private final FsObjectCreator directoryCreator = new DirectoryCreator();
     private final List<FileInfo> part = new ArrayList<>();
     private Instant partSent = Instant.EPOCH;
     private NameMask mask;
@@ -207,7 +203,7 @@ public final class SearchOperation extends FileOperation {
                 // ціль недоступна — відомості про саме посилання
             }
         }
-        FsObject object = (actual.isDirectory() ? directoryCreator : fileCreator).create(shown, actual);
+        FsObject object = FsObjects.of(shown, actual);
         return object instanceof FileObject file ? file.toInfo() : ((DirectoryObject) object).toInfo();
     }
 

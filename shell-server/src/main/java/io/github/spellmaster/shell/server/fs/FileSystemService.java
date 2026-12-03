@@ -24,16 +24,12 @@ import java.util.Optional;
 
 /**
  * Доступ до файлової системи сервера засобами Java NIO: перелік дисків (ФВ-04),
- * вміст каталогу (ФВ-02), перевірка шляхів. Об'єкти створюються творцями
- * {@link FsObjectCreator} (шаблон Factory Method), тому сервіс не залежить від того,
- * як саме отримуються властивості файлів, каталогів і дисків.
+ * вміст каталогу (ФВ-02), перевірка шляхів. Об'єкти створює {@link FsObjects}, тому сервіс
+ * не залежить від того, як саме отримуються властивості файлів, каталогів і дисків.
  */
 public final class FileSystemService {
 
     private final FileSystem fileSystem;
-    private final FsObjectCreator fileCreator = new FileCreator();
-    private final FsObjectCreator directoryCreator = new DirectoryCreator();
-    private final FsObjectCreator driveCreator = new DriveCreator();
 
     public FileSystemService() {
         this(FileSystems.getDefault());
@@ -57,11 +53,7 @@ public final class FileSystemService {
     public List<DriveObject> drives() {
         List<DriveObject> result = new ArrayList<>();
         for (Path root : fileSystem.getRootDirectories()) {
-            try {
-                result.add((DriveObject) driveCreator.create(root));
-            } catch (IOException e) {
-                // творець дисків не кидає винятків: неготовий диск має ready = false
-            }
+            result.add(FsObjects.drive(root));  // неготовий диск теж є в переліку: ready = false
         }
         return result;
     }
@@ -102,7 +94,7 @@ public final class FileSystemService {
     public FsObject object(String text) throws FsException {
         Path path = path(text);
         try {
-            FsObject object = creatorFor(path).create(path);
+            FsObject object = FsObjects.of(path);
             if (object instanceof DriveObject drive && !drive.ready()) {
                 throw new FsException(ErrorCode.IO_ERROR, "Диск " + drive.name() + " недоступний");
             }
@@ -133,8 +125,7 @@ public final class FileSystemService {
             Files.walkFileTree(dir, EnumSet.of(FileVisitOption.FOLLOW_LINKS), 1, new SimpleFileVisitor<>() {
                 @Override
                 public FileVisitResult visitFile(Path entry, BasicFileAttributes attrs) throws IOException {
-                    FsObjectCreator creator = attrs.isDirectory() ? directoryCreator : fileCreator;
-                    FsObject object = creator.create(entry, attrs);
+                    FsObject object = FsObjects.of(entry, attrs);
                     entries.add(new Sorted(object, TextKeys.sortKey(object.name())));
                     return FileVisitResult.CONTINUE;
                 }
@@ -156,17 +147,6 @@ public final class FileSystemService {
 
     /** Об'єкт разом із ключем сортування за абеткою. */
     private record Sorted(FsObject object, CollationKey key) {
-    }
-
-    /**
-     * Вибирає творця за видом об'єкта: корінь диска, каталог або файл.
-     * Якщо об'єкта не існує, про це повідомить сам творець під час читання властивостей.
-     */
-    FsObjectCreator creatorFor(Path path) {
-        if (path.getParent() == null) {
-            return driveCreator;
-        }
-        return Files.isDirectory(path) ? directoryCreator : fileCreator;
     }
 
     /** Перевіряє, що шлях указує на наявний каталог (для команд переходу й призначення операцій). */

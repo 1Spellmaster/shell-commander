@@ -23,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-class FsObjectCreatorTest {
+class FsObjectsTest {
 
     private static final Instant TIME = Instant.parse("2026-10-01T12:00:00Z");
 
@@ -31,11 +31,11 @@ class FsObjectCreatorTest {
     Path dir;
 
     @Test
-    void fileCreatorReadsNameSizeAndTime() throws IOException {
+    void fileReadsNameSizeAndTime() throws IOException {
         Path file = Files.writeString(dir.resolve("звіт 2026.txt"), "12345");
         Files.setLastModifiedTime(file, FileTime.from(TIME));
 
-        FileObject f = assertInstanceOf(FileObject.class, new FileCreator().create(file));
+        FileObject f = assertInstanceOf(FileObject.class, FsObjects.of(file));
         assertEquals("звіт 2026.txt", f.name());
         assertEquals(file.toAbsolutePath(), f.path());
         assertEquals(5, f.size());
@@ -49,11 +49,11 @@ class FsObjectCreatorTest {
     }
 
     @Test
-    void directoryCreatorMakesDirectoryWithZeroSize() throws IOException {
+    void directoryHasZeroSize() throws IOException {
         Path sub = Files.createDirectory(dir.resolve("Проєкти"));
         Files.writeString(sub.resolve("a.txt"), "вміст каталогу не впливає на розмір");
 
-        DirectoryObject d = assertInstanceOf(DirectoryObject.class, new DirectoryCreator().create(sub));
+        DirectoryObject d = assertInstanceOf(DirectoryObject.class, FsObjects.of(sub));
         assertEquals("Проєкти", d.name());
         assertTrue(d.isContainer());
         FileInfo info = d.toInfo();
@@ -66,29 +66,29 @@ class FsObjectCreatorTest {
     void hiddenAttributeIsReadOnWindows() throws IOException {
         Path file = Files.writeString(dir.resolve("secret.txt"), "x");
         Files.setAttribute(file, "dos:hidden", true);
-        assertTrue(((FileObject) new FileCreator().create(file)).hidden());
+        assertTrue(((FileObject) FsObjects.of(file)).hidden());
 
         Path sub = Files.createDirectory(dir.resolve("cache"));
         Files.setAttribute(sub, "dos:hidden", true);
-        assertTrue(((DirectoryObject) new DirectoryCreator().create(sub)).hidden());
+        assertTrue(((DirectoryObject) FsObjects.of(sub)).hidden());
     }
 
     @Test
     void missingObjectIsReported() {
-        assertThrows(NoSuchFileException.class, () -> new FileCreator().create(dir.resolve("немає.txt")));
-        assertThrows(NoSuchFileException.class, () -> new DirectoryCreator().create(dir.resolve("немає")));
+        assertThrows(NoSuchFileException.class, () -> FsObjects.file(dir.resolve("немає.txt"), null));
+        assertThrows(NoSuchFileException.class, () -> FsObjects.directory(dir.resolve("немає"), null));
     }
 
     @Test
     void relativePathBecomesAbsoluteAndNormalized() throws IOException {
         Path file = Files.writeString(dir.resolve("a.txt"), "x");
         Path odd = dir.resolve("sub").resolve("..").resolve("a.txt");
-        assertEquals(file.toAbsolutePath().normalize(), new FileCreator().create(odd).path());
+        assertEquals(file.toAbsolutePath().normalize(), FsObjects.of(odd).path());
     }
 
     @Test
-    void driveCreatorDescribesDriveOfTempDirectory() throws IOException {
-        DriveObject drive = assertInstanceOf(DriveObject.class, new DriveCreator().create(dir));
+    void driveDescribesDriveOfTempDirectory() throws IOException {
+        DriveObject drive = FsObjects.drive(dir);
         assertEquals(dir.toAbsolutePath().getRoot(), drive.path());
         assertEquals(dir.toAbsolutePath().getRoot().toString(), drive.name());
         assertTrue(drive.ready());
@@ -103,7 +103,7 @@ class FsObjectCreatorTest {
 
     @Test
     @EnabledOnOs(OS.WINDOWS)
-    void missingDriveIsCreatedAsNotReady() throws IOException {
+    void missingDriveIsNotReady() throws IOException {
         Set<String> existing = new HashSet<>();
         dir.getFileSystem().getRootDirectories().forEach(r -> existing.add(r.toString().toUpperCase()));
         String free = null;
@@ -114,9 +114,20 @@ class FsObjectCreatorTest {
             }
         }
         assertNotNull(free, "немає вільної літери диска для перевірки");
-        DriveObject drive = (DriveObject) new DriveCreator().create(Path.of(free));
+        DriveObject drive = FsObjects.drive(Path.of(free));
         assertFalse(drive.ready());
         assertEquals(0, drive.totalSpace());
         assertEquals(free, drive.name());
+    }
+
+    @Test
+    void ofChoosesKindByPathAndAttributes() throws IOException {
+        Path file = Files.writeString(dir.resolve("a.txt"), "x");
+        Path sub = Files.createDirectory(dir.resolve("sub"));
+        assertInstanceOf(FileObject.class, FsObjects.of(file));
+        assertInstanceOf(DirectoryObject.class, FsObjects.of(sub));
+        assertInstanceOf(DriveObject.class, FsObjects.of(dir.toAbsolutePath().getRoot()));
+        assertInstanceOf(DirectoryObject.class,
+                FsObjects.of(sub, Files.readAttributes(sub, java.nio.file.attribute.BasicFileAttributes.class)));
     }
 }

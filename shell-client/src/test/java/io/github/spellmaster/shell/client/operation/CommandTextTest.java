@@ -1,8 +1,11 @@
 package io.github.spellmaster.shell.client.operation;
 
 import io.github.spellmaster.shell.client.panel.Formats;
+import io.github.spellmaster.shell.common.model.OperationType;
 import org.junit.jupiter.api.Test;
 
+import java.time.LocalDate;
+import java.util.EnumSet;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -40,6 +43,23 @@ class CommandTextTest {
     void newNameHasNoPath() {
         assertThrows(IllegalArgumentException.class, () -> CommandText.rename("C:\\a", "..\\b"));
         assertThrows(IllegalArgumentException.class, () -> CommandText.rename("C:\\a", "x/y"));
+    }
+
+    @Test
+    void logAndBookmarkCommands() {
+        assertEquals("log -limit 1000", CommandText.log(null, null, EnumSet.allOf(OperationType.class), 1000));
+        assertEquals("log -from 2026-12-01 -to 2026-12-03 -type copy,del,find -limit 100",
+                CommandText.log(LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 3),
+                        EnumSet.of(OperationType.FIND, OperationType.COPY, OperationType.DELETE), 100));
+        assertEquals("log -type ren,mkdir -limit 5", CommandText.log(null, null,
+                EnumSet.of(OperationType.MKDIR, OperationType.RENAME), 5));
+        assertThrows(IllegalArgumentException.class,
+                () -> CommandText.log(null, null, EnumSet.noneOf(OperationType.class), 100));
+        assertEquals("bookmark list", CommandText.bookmarkList());
+        assertEquals("bookmark add \"Мої проєкти\" \"D:\\Projects\"", CommandText.bookmarkAdd("Мої проєкти", "D:\\Projects"));
+        assertEquals("bookmark go \"Мої проєкти\"", CommandText.bookmarkGo("Мої проєкти"));
+        assertEquals("bookmark del \"x\"", CommandText.bookmarkDelete("x"));
+        assertThrows(IllegalArgumentException.class, () -> CommandText.bookmarkAdd("", "D:\\"));
     }
 
     @Test

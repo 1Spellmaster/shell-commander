@@ -254,6 +254,36 @@ class OperationTrackerTest {
         assertTrue(Files.exists(small) && Files.exists(big) && Files.exists(deep));
     }
 
+    /** Команди вікон журналу й закладок виконуються сервером так, як їх формує клієнт. */
+    @Test
+    void logAndBookmarkCommandsRoundTrip() throws Exception {
+        Path dir = Files.createDirectory(work.resolve("Проєкти"));
+        Events made = new Events();
+        OperationTracker.start(connection, CommandText.mkdir(work.resolve("новий").toString()), null, made);
+        made.result();
+
+        BlockingQueue<io.github.spellmaster.shell.common.protocol.message.ServerMessage> replies = new LinkedBlockingQueue<>();
+        connection.send(CommandText.log(java.time.LocalDate.now().minusDays(1), null,
+                java.util.EnumSet.of(OperationType.MKDIR), 100), null, replies::add);
+        var log = assertInstanceOf(io.github.spellmaster.shell.common.protocol.message.LogResponse.class,
+                replies.poll(20, TimeUnit.SECONDS));
+        assertEquals(1, log.entries().size());
+        assertEquals(OperationType.MKDIR, log.entries().getFirst().operation());
+
+        connection.send(CommandText.bookmarkAdd("Мої проєкти", dir.toString()), null, replies::add);
+        var added = assertInstanceOf(io.github.spellmaster.shell.common.protocol.message.BookmarksResponse.class,
+                replies.poll(20, TimeUnit.SECONDS));
+        assertEquals("Мої проєкти", added.bookmarks().getFirst().name());
+        connection.send(CommandText.bookmarkGo("Мої проєкти"), null, replies::add);
+        var go = assertInstanceOf(io.github.spellmaster.shell.common.protocol.message.DirectoryResponse.class,
+                replies.poll(20, TimeUnit.SECONDS));
+        assertEquals(dir.toString(), go.path());
+        connection.send(CommandText.bookmarkDelete("Мої проєкти"), null, replies::add);
+        var deleted = assertInstanceOf(io.github.spellmaster.shell.common.protocol.message.BookmarksResponse.class,
+                replies.poll(20, TimeUnit.SECONDS));
+        assertTrue(deleted.bookmarks().isEmpty());
+    }
+
     /** Довгий перелік помилок приходить частинами: повний — це всі частини й остання в результаті. */
     @Test
     void failurePartsAreJoinedInOrder() throws Exception {

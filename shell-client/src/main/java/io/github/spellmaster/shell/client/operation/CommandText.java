@@ -1,8 +1,14 @@
 package io.github.spellmaster.shell.client.operation;
 
+import io.github.spellmaster.shell.common.model.OperationType;
 import io.github.spellmaster.shell.common.model.SearchCriteria;
 
+import java.time.LocalDate;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Команди мови оболонки, які формують дії інтерфейсу (F5–F8): кнопка й клавіша дають ту саму команду,
@@ -67,6 +73,58 @@ public final class CommandText {
             sb.append(" -norec");
         }
         return sb.toString();
+    }
+
+    /** Слова типів операцій для {@code log -type}. */
+    private static final Map<OperationType, String> TYPE_WORDS = new EnumMap<>(Map.of(
+            OperationType.COPY, "copy", OperationType.MOVE, "move", OperationType.RENAME, "ren",
+            OperationType.DELETE, "del", OperationType.MKDIR, "mkdir", OperationType.FIND, "find"));
+
+    /**
+     * {@code log [-from рррр-мм-дд] [-to рррр-мм-дд] [-type copy,del] -limit n}. Якщо обрано всі типи,
+     * {@code -type} не додається.
+     *
+     * @param types типи операцій; порожній набір — помилка (нічого показувати)
+     */
+    public static String log(LocalDate from, LocalDate to, Set<OperationType> types, int limit) {
+        if (types.isEmpty()) {
+            throw new IllegalArgumentException("Оберіть хоча б один тип операції");
+        }
+        if (limit <= 0) {
+            throw new IllegalArgumentException("Кількість записів має бути додатною");
+        }
+        StringBuilder sb = new StringBuilder("log");
+        if (from != null) {
+            sb.append(" -from ").append(from);
+        }
+        if (to != null) {
+            sb.append(" -to ").append(to);
+        }
+        if (!types.containsAll(TYPE_WORDS.keySet())) {
+            sb.append(" -type ").append(TYPE_WORDS.entrySet().stream().filter(e -> types.contains(e.getKey()))
+                    .map(Map.Entry::getValue).collect(Collectors.joining(",")));
+        }
+        return sb.append(" -limit ").append(limit).toString();
+    }
+
+    /** {@code bookmark list}. */
+    public static String bookmarkList() {
+        return "bookmark list";
+    }
+
+    /** {@code bookmark add "назва" "каталог"}. */
+    public static String bookmarkAdd(String name, String directory) {
+        return "bookmark add " + quote(name) + " " + quote(directory);
+    }
+
+    /** {@code bookmark go "назва"}. */
+    public static String bookmarkGo(String name) {
+        return "bookmark go " + quote(name);
+    }
+
+    /** {@code bookmark del "назва"}. */
+    public static String bookmarkDelete(String name) {
+        return "bookmark del " + quote(name);
     }
 
     private static String bound(Object value) {

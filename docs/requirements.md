@@ -5,7 +5,7 @@
 
 Стан на 03.12.2026, коміт кроку 20 плану (після тегу `v0.3`).
 
-- **Автоматичні тести** — JUnit 5, `mvnw verify`: 542 тести (common 114, server 357, client 71), усі проходять.
+- **Автоматичні тести** — JUnit 5, `mvnw verify`: 547 тестів (common 116, server 360, client 71), усі проходять.
   Посилання мають вигляд `Клас.метод`; модуль видно з назви класу (див. `*/src/test/java`).
 - **Жива перевірка** — справжній `ClientApp` проти справжнього сервера в окремому процесі: скрипт натискає
   клавіші й кнопки у вікнах JavaFX, перевіряє стан і робить знімки вікон. Кроки 14–20 плану,
@@ -42,7 +42,7 @@
 | НФВ-04 Зручність | Tab, F5–F8, Shift+F6, Alt+F7, Alt+F1/F2, Ctrl+R (кроки 15–19). Підтвердження: видалення (F8, Delete, введений `del`), заміна файлу — лише явною кнопкою «Замінити» (Enter у діалозі конфлікту — «Пропустити»). Увесь інтерфейс українською, стандартні кнопки JavaFX замінено українськими | Виконано (підтвердження введеного `del` додано на кроці 20) |
 | НФВ-05 Переносимість | `maven.compiler.release` = 21; перевірено на Windows 11, Java 21.0.4 | Частково: Windows 10 не перевірялася |
 | НФВ-06 Масштабованість | Кожне з'єднання — окремий потік (`ShellServerTest.servesManyClientsAtOnce`, `ServerIntegrationTest.manyClientsRunDifferentOperations`, `.waitingClientDoesNotDelayOthers`, `.sameTreeCopiedByEveryoneAtOnceIsMerged`, `.disconnectOfOneClientDoesNotTouchOperationsOfOthers`); через клієнт: поки операція одного користувача чекає на рішення, інші двоє переглядають каталоги й створюють свій (`RequirementsTest.clientsAreServedIndependently`) | Виконано |
-| НФВ-07 Супроводжуваність | Модулі `shell-common`, `shell-server`, `shell-client`; шаблони State, Prototype, Factory Method, Template Method, Interpreter; 542 тести JUnit 5 | Виконано |
+| НФВ-07 Супроводжуваність | Модулі `shell-common`, `shell-server`, `shell-client`; шаблони State, Prototype, Factory Method, Template Method, Interpreter; 547 тестів JUnit 5 | Виконано |
 | НФВ-08 Апаратні вимоги | Перевірено на 64-розрядному Intel Core i5-10300H із 16 ГБ; на комп'ютері з 4 ГБ не перевірялося | Частково |
 
 ## Знайдено й виправлено на кроці 20

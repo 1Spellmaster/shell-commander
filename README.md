@@ -31,6 +31,25 @@
 
 ## Встановлення та запуск
 
+Є два способи: інсталятор `.msi` (Java не потрібна) або ZIP-пакет із jar-файлами (потрібна Java 21).
+
+### Інсталятор Windows
+
+`Shell-<версія>.msi` встановлює програму для поточного користувача, без прав адміністратора,
+разом із власним середовищем Java — окремо нічого встановлювати не треба. Після встановлення в меню
+«Пуск» з'являється група **Shell** з двома ярликами, а за бажанням — ярлик клієнта на робочому столі:
+
+- **Shell Server** — сервер у вікні консолі; під час першого запуску пропонує створити користувача
+  (логін і двічі пароль). Зупинка — Ctrl+C або закриття вікна.
+- **Shell** — клієнт; у вікні входу вказати адресу сервера (`localhost`, якщо він на цьому самому комп'ютері).
+
+Налаштування, база даних і журнал сервера зберігаються в `%APPDATA%\Shell` (`server.properties`,
+`client.properties`, `shell.db`, `shell-server.log`), тож переживають оновлення й видалення програми.
+Інші дії з користувачами — тими самими ключами, що й для jar-файлу:
+`"%LOCALAPPDATA%\Shell\Shell Server.exe" --list-users`. Видалення — «Параметри → Програми».
+
+### ZIP-пакет
+
 Потрібні Windows 10/11 і Java 21 або новіша (наприклад, Eclipse Temurin 21). JavaFX, SQLite та інші
 бібліотеки входять до jar-файлів, окремо їх встановлювати не треба.
 
@@ -187,10 +206,18 @@ mvnw -pl shell-server exec:java    # запуск сервера з вихідн
 mvnw -pl shell-client javafx:run   # запуск клієнта з вихідного коду
 ```
 
+Інсталятор збирає `jpackage` (входить до JDK 21) разом із WiX Toolset 3.14 — його папку задає `wix.dir`
+(за замовчуванням `../tools/wix314` поруч із репозиторієм):
+
+```
+mvnw package -Pinstaller -DskipTests                     # shell-dist/target/installer/Shell-<версія>.msi
+mvnw package -Pinstaller -DskipTests -Dwix.dir=C:\WiX314   # WiX в іншій папці
+```
+
 `shell-server.jar` і `shell-client.jar` збирає `maven-shade-plugin` разом з усіма залежностями
 (клієнт — разом із JavaFX для Windows); модуль `shell-dist` складає з них, налаштувань за замовчуванням
 і скриптів запуску архів `shell-dist/target/shell-<версія>.zip`.
-Тести — 542 (JUnit 5); перевірку вимог ФВ-01…16 і НФВ-01…08 описано в [docs/requirements.md](docs/requirements.md).
+Тести — 547 (JUnit 5); перевірку вимог ФВ-01…16 і НФВ-01…08 описано в [docs/requirements.md](docs/requirements.md).
 
 В IntelliJ IDEA проєкт відкривається файлом `pom.xml`; точки входу —
 `ServerMain` (сервер) і `ClientLauncher` (клієнт).
@@ -239,6 +266,7 @@ java -jar shell-server.jar --help                 # довідка; --config <ф
 - [x] Журнал операцій і закладки в інтерфейсі
 - [x] Перевірка вимог ([docs/requirements.md](docs/requirements.md))
 - [x] Збирання `shell-server.jar` і `shell-client.jar`, пакет розгортання
+- [x] Інсталятор Windows `.msi` із вбудованим середовищем Java
 
 | Тег | Етап |
 |---|---|

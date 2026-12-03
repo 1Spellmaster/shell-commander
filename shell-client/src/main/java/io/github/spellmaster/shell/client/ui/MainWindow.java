@@ -1,28 +1,52 @@
 package io.github.spellmaster.shell.client.ui;
 
+import io.github.spellmaster.shell.client.connection.Connection;
 import io.github.spellmaster.shell.client.connection.ConnectionStatus;
+import io.github.spellmaster.shell.client.panel.PanelSettings;
+import io.github.spellmaster.shell.client.panel.SortKey;
 import io.github.spellmaster.shell.common.AppInfo;
+import io.github.spellmaster.shell.common.model.DriveInfo;
+import io.github.spellmaster.shell.common.model.DriveType;
+import io.github.spellmaster.shell.common.model.NameMask;
 import javafx.geometry.Insets;
 import javafx.scene.Scene;
+import javafx.scene.control.Alert;
+import javafx.scene.control.Button;
+import javafx.scene.control.CheckMenuItem;
 import javafx.scene.control.Label;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuBar;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.SeparatorMenuItem;
+import javafx.scene.control.SplitPane;
+import javafx.scene.control.TextInputDialog;
+import javafx.scene.control.ToggleButton;
+import javafx.scene.control.ToolBar;
+import javafx.scene.control.Tooltip;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyCodeCombination;
+import javafx.scene.input.KeyCombination;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 
+import java.util.List;
+import java.util.Objects;
+
 /**
- * Головне вікно клієнта. Поки що показує стан з'єднання й дає підключитися чи відключитися;
- * файлові панелі, командний рядок і клавіші операцій займуть його центр.
+ * Головне вікно клієнта: меню, панель інструментів, дві файлові панелі, нижня панель функціональних
+ * клавіш і рядок стану. Tab перемикає активну панель (ФВ-05): її об'єкти — джерело операцій,
+ * а каталог протилежної — місце призначення.
  */
 public final class MainWindow {
 
-    private static final double WIDTH = 1000;
-    private static final double HEIGHT = 650;
+    private static final double WIDTH = 1100;
+    private static final double HEIGHT = 700;
 
-    /** Дії меню. */
+    /** Дії, що стосуються з'єднання й застосунку. */
     public interface Actions {
         void connect();
 
@@ -32,27 +56,50 @@ public final class MainWindow {
     }
 
     private final Stage stage;
-    private final Label welcome = new Label();
+    private final FilePanel left;
+    private final FilePanel right;
+    private final SplitPane panels;
     private final Label status = new Label();
     private final MenuItem connect = new MenuItem("Підключитися…");
     private final MenuItem disconnect = new MenuItem("Відключитися");
+    private final CheckMenuItem hidden = new CheckMenuItem("Показувати приховані");
+    private final ToggleButton hiddenButton = new ToggleButton("Приховані");
+    private final ToolBar tools;
+    private FilePanel active;
+    private boolean started;
 
-    public MainWindow(Stage stage, Actions actions) {
+    public MainWindow(Stage stage, Connection connection, Actions actions) {
         this.stage = stage;
-        connect.setOnAction(e -> actions.connect());
-        disconnect.setOnAction(e -> actions.disconnect());
-        MenuItem exit = new MenuItem("Вийти");
-        exit.setOnAction(e -> actions.exit());
-        MenuBar menu = new MenuBar(new Menu("Файл", null, connect, disconnect, new SeparatorMenuItem(), exit));
+        left = new FilePanel("Ліва панель", connection, this::activate);
+        right = new FilePanel("Права панель", connection, this::activate);
+        for (FilePanel p : List.of(left, right)) {
+            p.setOnGroupMarking(this::markGroup);
+        }
+        panels = new SplitPane(left, right);
 
-        HBox statusBar = new HBox(status);
-        statusBar.setPadding(new Insets(3, 8, 3, 8));
-        statusBar.setStyle("-fx-border-color: -fx-box-border; -fx-border-width: 1 0 0 0;");
+        tools = new ToolBar(
+                button("Оновити", "Ctrl+R", () -> active.refresh()),
+                hiddenButton,
+                button("Той самий каталог навпроти", "Ctrl+O", this::sameInOther),
+                button("Поміняти панелі", "Ctrl+U", this::swap));
+        hiddenButton.setTooltip(new Tooltip("Показувати приховані файли й каталоги (Ctrl+H)"));
+        hiddenButton.setOnAction(e -> setHidden(hiddenButton.isSelected()));
 
-        BorderPane root = new BorderPane(welcome);
-        root.setTop(menu);
-        root.setBottom(statusBar);
-        stage.setScene(new Scene(root, WIDTH, HEIGHT));
+        BorderPane root = new BorderPane(panels);
+        root.setTop(new VBox(menu(actions), tools));
+        root.setBottom(new VBox(functionKeys(), statusBar()));
+        Scene scene = new Scene(root, WIDTH, HEIGHT);
+        scene.getStylesheets().add(Objects.requireNonNull(
+                MainWindow.class.getResource("shell.css"), "shell.css").toExternalForm());
+        scene.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
+            if (e.getCode() == KeyCode.TAB && !e.isControlDown() && !e.isAltDown() && started) {
+                activate(active == left ? right : left);
+                active.focus();
+                e.consume();
+            }
+        });
+        stage.setScene(scene);
+        activate(left);
         showStatus(ConnectionStatus.DISCONNECTED, null, null);
     }
 
@@ -60,14 +107,194 @@ public final class MainWindow {
         return stage;
     }
 
-    /** Показує стан з'єднання в заголовку, рядку стану й меню. */
+    public FilePanel left() {
+        return left;
+    }
+
+    public FilePanel right() {
+        return right;
+    }
+
+    public FilePanel active() {
+        return active;
+    }
+
+    /** Протилежна до активної панель: її каталог — місце призначення операцій. */
+    public FilePanel passive() {
+        return active == left ? right : left;
+    }
+
+    // ------------------------------------------------------------------ побудова
+
+    private MenuBar menu(Actions actions) {
+        connect.setOnAction(e -> actions.connect());
+        disconnect.setOnAction(e -> actions.disconnect());
+        MenuItem exit = item("Вийти", null, actions::exit);
+
+        MenuItem group = item("Виділити групу…  (сірий +)", null, () -> markGroup(active, true));
+        MenuItem ungroup = item("Зняти виділення групи…  (сірий −)", null, () -> markGroup(active, false));
+        MenuItem all = item("Виділити все", new KeyCodeCombination(KeyCode.A, KeyCombination.SHORTCUT_DOWN),
+                () -> active.markByMask(NameMask.of("*"), true));
+        MenuItem none = item("Зняти виділення", null, () -> active.clearMarks());
+
+        hidden.setAccelerator(new KeyCodeCombination(KeyCode.H, KeyCombination.SHORTCUT_DOWN));
+        hidden.setOnAction(e -> setHidden(hidden.isSelected()));
+        Menu sort = new Menu("Сортувати", null,
+                item("За іменем", new KeyCodeCombination(KeyCode.F3, KeyCombination.SHORTCUT_DOWN),
+                        () -> active.sortBy(SortKey.NAME)),
+                item("За розширенням", new KeyCodeCombination(KeyCode.F4, KeyCombination.SHORTCUT_DOWN),
+                        () -> active.sortBy(SortKey.EXTENSION)),
+                item("За датою зміни", new KeyCodeCombination(KeyCode.F5, KeyCombination.SHORTCUT_DOWN),
+                        () -> active.sortBy(SortKey.MODIFIED)),
+                item("За розміром", new KeyCodeCombination(KeyCode.F6, KeyCombination.SHORTCUT_DOWN),
+                        () -> active.sortBy(SortKey.SIZE)));
+        Menu view = new Menu("Вигляд", null,
+                item("Оновити", new KeyCodeCombination(KeyCode.R, KeyCombination.SHORTCUT_DOWN), () -> active.refresh()),
+                hidden, sort, new SeparatorMenuItem(),
+                item("Той самий каталог в іншій панелі",
+                        new KeyCodeCombination(KeyCode.O, KeyCombination.SHORTCUT_DOWN), this::sameInOther),
+                item("Поміняти панелі місцями",
+                        new KeyCodeCombination(KeyCode.U, KeyCombination.SHORTCUT_DOWN), this::swap),
+                new SeparatorMenuItem(),
+                item("Диск лівої панелі", new KeyCodeCombination(KeyCode.F1, KeyCombination.ALT_DOWN), left::showDrives),
+                item("Диск правої панелі", new KeyCodeCombination(KeyCode.F2, KeyCombination.ALT_DOWN), right::showDrives));
+        return new MenuBar(
+                new Menu("Файл", null, connect, disconnect, new SeparatorMenuItem(), exit),
+                new Menu("Виділення", null, group, ungroup, new SeparatorMenuItem(), all, none),
+                view);
+    }
+
+    private static MenuItem item(String text, KeyCombination key, Runnable action) {
+        MenuItem item = new MenuItem(text);
+        item.setAccelerator(key);
+        item.setOnAction(e -> action.run());
+        return item;
+    }
+
+    private static Button button(String text, String key, Runnable action) {
+        Button b = new Button(text);
+        b.setTooltip(new Tooltip(text + " (" + key + ")"));
+        b.setFocusTraversable(false);
+        b.setOnAction(e -> action.run());
+        return b;
+    }
+
+    /** Нижня панель кнопок, що дублюють функціональні клавіші. */
+    private HBox functionKeys() {
+        HBox bar = new HBox(4);
+        bar.getStyleClass().add("function-keys");
+        bar.setPadding(new Insets(3));
+        for (String text : List.of("F5 Копіювати", "F6 Перемістити", "F7 Каталог", "F8 Видалити", "Alt+F7 Пошук")) {
+            Button b = new Button(text);
+            b.setMaxWidth(Double.MAX_VALUE);
+            b.setFocusTraversable(false);
+            b.setDisable(true);
+            HBox.setHgrow(b, Priority.ALWAYS);
+            bar.getChildren().add(b);
+        }
+        return bar;
+    }
+
+    private HBox statusBar() {
+        HBox bar = new HBox(status);
+        bar.getStyleClass().add("status-bar");
+        bar.setPadding(new Insets(3, 8, 3, 8));
+        return bar;
+    }
+
+    // ------------------------------------------------------------------ дії
+
+    private void activate(FilePanel panel) {
+        if (active == panel) {
+            return;
+        }
+        active = panel;
+        left.setActive(panel == left);
+        right.setActive(panel == right);
+        boolean show = panel.settings().isShowHidden();
+        hidden.setSelected(show);
+        hiddenButton.setSelected(show);
+    }
+
+    private void setHidden(boolean show) {
+        hidden.setSelected(show);
+        hiddenButton.setSelected(show);
+        active.setShowHidden(show);
+        active.focus();
+    }
+
+    /** Prototype: протилежна панель отримує копію налаштувань активної — той самий каталог і сортування. */
+    private void sameInOther() {
+        passive().apply(active.settingsCopy());
+    }
+
+    /** Prototype: панелі обмінюються копіями налаштувань. */
+    private void swap() {
+        PanelSettings fromLeft = left.settingsCopy();
+        PanelSettings fromRight = right.settingsCopy();
+        left.apply(fromRight);
+        right.apply(fromLeft);
+        activate(passive());
+        active.focus();
+    }
+
+    /** Виділення групи за маскою (ФВ-06): сірий «+» або «−», або пункт меню. */
+    private void markGroup(FilePanel panel, boolean select) {
+        TextInputDialog dialog = new TextInputDialog("*.*");
+        dialog.initOwner(stage);
+        dialog.setTitle(select ? "Виділити групу" : "Зняти виділення групи");
+        dialog.setHeaderText(select ? "Виділити файли й каталоги за маскою" : "Зняти виділення за маскою");
+        dialog.setContentText("Маска (* — будь-які символи, ? — один, кілька — через «;»):");
+        dialog.showAndWait().ifPresent(text -> {
+            try {
+                panel.markByMask(NameMask.of(text), select);
+            } catch (IllegalArgumentException e) {
+                Alert alert = new Alert(Alert.AlertType.ERROR, e.getMessage());
+                alert.initOwner(stage);
+                alert.setHeaderText(null);
+                alert.showAndWait();
+            }
+        });
+        panel.focus();
+    }
+
+    // ------------------------------------------------------------------ стан з'єднання
+
+    /** Показує стан з'єднання; після входу панелі відкривають диски або каталоги, де були до розриву. */
     public void showStatus(ConnectionStatus state, String user, String server) {
         boolean in = state == ConnectionStatus.AUTHENTICATED;
         connect.setDisable(state != ConnectionStatus.DISCONNECTED);
         disconnect.setDisable(state == ConnectionStatus.DISCONNECTED);
+        panels.setDisable(!in);
+        tools.setDisable(!in);
         stage.setTitle(in ? AppInfo.NAME + " — " + user + "@" + server : AppInfo.NAME);
         status.setText(state.title() + (server != null ? ": " + server : "") + (in ? ", користувач " + user : ""));
-        welcome.setText(in ? "Ви увійшли як «" + user + "» на сервер " + server
-                : "Немає з'єднання із сервером. Підключитися: Файл → Підключитися…");
+        if (in) {
+            start();
+        }
+    }
+
+    private void start() {
+        if (started && left.directory() != null) {
+            left.refresh();
+            right.refresh();
+            left.loadDrives(null);
+            right.loadDrives(null);
+            return;
+        }
+        started = true;
+        left.loadDrives(drives -> {
+            List<DriveInfo> ready = drives.stream().filter(DriveInfo::ready).toList();
+            if (ready.isEmpty()) {
+                return;
+            }
+            DriveInfo first = ready.stream().filter(d -> d.type() == DriveType.FIXED).findFirst().orElse(ready.getFirst());
+            DriveInfo second = ready.stream().filter(d -> d != first && d.type() == DriveType.FIXED).findFirst()
+                    .orElse(first);
+            left.open(first.root(), null);
+            right.open(second.root(), null);
+            right.loadDrives(null);
+            left.focus();
+        });
     }
 }

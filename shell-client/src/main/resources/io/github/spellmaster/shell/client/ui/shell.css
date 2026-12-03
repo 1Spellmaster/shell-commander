@@ -1,0 +1,34 @@
+/* Оформлення головного вікна: активна панель, виділені й приховані об'єкти. */
+
+.file-panel {
+    -fx-border-color: transparent;
+    -fx-border-width: 2;
+}
+
+.file-panel:active {
+    -fx-border-color: #3d7cc9;
+}
+
+.file-panel:active .path-field {
+    -fx-background-color: #3d7cc9, #e8f1fc;
+}
+
+/* виділені рядки — червоні й напівжирні, як у двопанельних менеджерах; курсор — окремо */
+.table-row-cell:marked .table-cell {
+    -fx-text-fill: #c00000;
+    -fx-font-weight: bold;
+}
+
+.table-row-cell:marked:selected .table-cell {
+    -fx-text-fill: #ffd2d2;
+}
+
+.table-row-cell:hidden-file .table-cell {
+    -fx-opacity: 0.55;
+}
+
+.function-keys,
+.status-bar {
+    -fx-border-color: -fx-box-border;
+    -fx-border-width: 1 0 0 0;
+}

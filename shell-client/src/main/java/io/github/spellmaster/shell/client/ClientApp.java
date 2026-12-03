@@ -56,7 +56,7 @@ public class ClientApp extends Application {
 
     @Override
     public void start(Stage stage) {
-        main = new MainWindow(stage, new MainWindow.Actions() {
+        main = new MainWindow(stage, connection, new MainWindow.Actions() {
             @Override
             public void connect() {
                 openLogin(null);

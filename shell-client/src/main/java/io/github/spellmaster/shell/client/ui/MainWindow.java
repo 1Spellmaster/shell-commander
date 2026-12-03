@@ -17,6 +17,7 @@ import javafx.scene.control.Label;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuBar;
 import javafx.scene.control.MenuItem;
+import javafx.scene.control.OverrunStyle;
 import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.control.SplitPane;
 import javafx.scene.control.TextInputDialog;
@@ -30,6 +31,7 @@ import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 
@@ -38,8 +40,8 @@ import java.util.Objects;
 
 /**
  * Головне вікно клієнта: меню, панель інструментів, дві файлові панелі, нижня панель функціональних
- * клавіш і рядок стану. Tab перемикає активну панель (ФВ-05): її об'єкти — джерело операцій,
- * а каталог протилежної — місце призначення.
+ * клавіш і рядок стану. Tab перемикає активну панель (ФВ-05): її об'єкти — джерело операцій
+ * (F5–F8, {@link OperationsController}), а каталог протилежної — місце призначення.
  */
 public final class MainWindow {
 
@@ -60,6 +62,10 @@ public final class MainWindow {
     private final FilePanel right;
     private final SplitPane panels;
     private final Label status = new Label();
+    private final Label message = new Label();
+    private final OperationsController operations;
+    private final Menu files = new Menu("Файли");
+    private final HBox functionKeys;
     private final MenuItem connect = new MenuItem("Підключитися…");
     private final MenuItem disconnect = new MenuItem("Відключитися");
     private final CheckMenuItem hidden = new CheckMenuItem("Показувати приховані");
@@ -76,6 +82,16 @@ public final class MainWindow {
             p.setOnGroupMarking(this::markGroup);
         }
         panels = new SplitPane(left, right);
+        operations = new OperationsController(this, connection);
+        for (FilePanel p : List.of(left, right)) {
+            p.table().addEventHandler(KeyEvent.KEY_PRESSED, e -> {
+                if (e.getCode() == KeyCode.DELETE && !e.isControlDown() && !e.isAltDown() && !e.isShiftDown()) {
+                    operations.delete();
+                    e.consume();
+                }
+            });
+        }
+        functionKeys = functionKeys();
 
         tools = new ToolBar(
                 button("Оновити", "Ctrl+R", () -> active.refresh()),
@@ -87,7 +103,7 @@ public final class MainWindow {
 
         BorderPane root = new BorderPane(panels);
         root.setTop(new VBox(menu(actions), tools));
-        root.setBottom(new VBox(functionKeys(), statusBar()));
+        root.setBottom(new VBox(functionKeys, statusBar()));
         Scene scene = new Scene(root, WIDTH, HEIGHT);
         scene.getStylesheets().add(Objects.requireNonNull(
                 MainWindow.class.getResource("shell.css"), "shell.css").toExternalForm());
@@ -148,6 +164,13 @@ public final class MainWindow {
                         () -> active.sortBy(SortKey.MODIFIED)),
                 item("За розміром", new KeyCodeCombination(KeyCode.F6, KeyCombination.SHORTCUT_DOWN),
                         () -> active.sortBy(SortKey.SIZE)));
+        files.getItems().setAll(
+                item("Копіювати…", new KeyCodeCombination(KeyCode.F5), operations::copy),
+                item("Перемістити або перейменувати…", new KeyCodeCombination(KeyCode.F6), operations::move),
+                item("Перейменувати…", new KeyCodeCombination(KeyCode.F6, KeyCombination.SHIFT_DOWN),
+                        operations::renameInPlace),
+                item("Створити каталог…", new KeyCodeCombination(KeyCode.F7), operations::mkdir),
+                item("Видалити…", new KeyCodeCombination(KeyCode.F8), operations::delete));
         Menu view = new Menu("Вигляд", null,
                 item("Оновити", new KeyCodeCombination(KeyCode.R, KeyCombination.SHORTCUT_DOWN), () -> active.refresh()),
                 hidden, sort, new SeparatorMenuItem(),
@@ -160,6 +183,7 @@ public final class MainWindow {
                 item("Диск правої панелі", new KeyCodeCombination(KeyCode.F2, KeyCombination.ALT_DOWN), right::showDrives));
         return new MenuBar(
                 new Menu("Файл", null, connect, disconnect, new SeparatorMenuItem(), exit),
+                files,
                 new Menu("Виділення", null, group, ungroup, new SeparatorMenuItem(), all, none),
                 view);
     }
@@ -179,24 +203,40 @@ public final class MainWindow {
         return b;
     }
 
-    /** Нижня панель кнопок, що дублюють функціональні клавіші. */
+    /** Нижня панель кнопок, що дублюють функціональні клавіші. Пошук (Alt+F7) з'явиться на кроці 18. */
     private HBox functionKeys() {
-        HBox bar = new HBox(4);
+        HBox bar = new HBox(4,
+                functionKey("F5 Копіювати", operations::copy),
+                functionKey("F6 Перемістити", operations::move),
+                functionKey("F7 Каталог", operations::mkdir),
+                functionKey("F8 Видалити", operations::delete),
+                functionKey("Alt+F7 Пошук", null));
         bar.getStyleClass().add("function-keys");
         bar.setPadding(new Insets(3));
-        for (String text : List.of("F5 Копіювати", "F6 Перемістити", "F7 Каталог", "F8 Видалити", "Alt+F7 Пошук")) {
-            Button b = new Button(text);
-            b.setMaxWidth(Double.MAX_VALUE);
-            b.setFocusTraversable(false);
-            b.setDisable(true);
-            HBox.setHgrow(b, Priority.ALWAYS);
-            bar.getChildren().add(b);
-        }
         return bar;
     }
 
+    private Button functionKey(String text, Runnable action) {
+        Button b = new Button(text);
+        b.setMaxWidth(Double.MAX_VALUE);
+        b.setFocusTraversable(false);
+        if (action == null) {
+            b.setDisable(true);
+        } else {
+            b.setOnAction(e -> {
+                action.run();
+                active.focus();
+            });
+        }
+        HBox.setHgrow(b, Priority.ALWAYS);
+        return b;
+    }
+
     private HBox statusBar() {
-        HBox bar = new HBox(status);
+        Region gap = new Region();
+        HBox.setHgrow(gap, Priority.ALWAYS);
+        message.setTextOverrun(OverrunStyle.ELLIPSIS);
+        HBox bar = new HBox(12, status, gap, message);
         bar.getStyleClass().add("status-bar");
         bar.setPadding(new Insets(3, 8, 3, 8));
         return bar;
@@ -258,6 +298,15 @@ public final class MainWindow {
         panel.focus();
     }
 
+    /** Підсумок останньої дії в правій частині рядка стану. */
+    public void showMessage(String text) {
+        message.setText(text);
+    }
+
+    String message() {
+        return message.getText();
+    }
+
     // ------------------------------------------------------------------ стан з'єднання
 
     /** Показує стан з'єднання; після входу панелі відкривають диски або каталоги, де були до розриву. */
@@ -267,6 +316,11 @@ public final class MainWindow {
         disconnect.setDisable(state == ConnectionStatus.DISCONNECTED);
         panels.setDisable(!in);
         tools.setDisable(!in);
+        functionKeys.setDisable(!in);
+        files.getItems().forEach(i -> i.setDisable(!in));
+        if (!in) {
+            message.setText("");
+        }
         stage.setTitle(in ? AppInfo.NAME + " — " + user + "@" + server : AppInfo.NAME);
         status.setText(state.title() + (server != null ? ": " + server : "") + (in ? ", користувач " + user : ""));
         if (in) {

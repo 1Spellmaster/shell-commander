@@ -40,6 +40,7 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
@@ -255,8 +256,18 @@ public final class FilePanel extends BorderPane {
 
     /** Оновлює вміст, зберігаючи курсор і виділення (Ctrl+R). */
     public void refresh() {
+        refresh(null);
+    }
+
+    /**
+     * Оновлює вміст, зберігаючи виділення.
+     *
+     * @param select ім'я, на яке поставити курсор (наприклад, щойно створений каталог); {@code null} — лишити
+     *               курсор, де був
+     */
+    public void refresh(String select) {
         if (model.directory() != null) {
-            open(model.directory(), currentName());
+            open(model.directory(), select != null ? select : currentName());
         }
     }
 
@@ -460,8 +471,36 @@ public final class FilePanel extends BorderPane {
         if (!marked.isEmpty()) {
             return marked;
         }
+        FileInfo current = cursor();
+        return current == null ? List.of() : List.of(current);
+    }
+
+    /** Об'єкт під курсором або {@code null} (курсор на «..» чи каталог порожній). */
+    public FileInfo cursor() {
         Entry current = table.getSelectionModel().getSelectedItem();
-        return current == null || current.up() ? List.of() : List.of(current.info());
+        return current == null || current.up() ? null : current.info();
+    }
+
+    /**
+     * Куди поставити курсор, коли об'єкти {@code leaving} зникнуть із панелі (видалення, переміщення):
+     * на найближчий наступний рядок, що лишається, а якщо такого немає — на попередній.
+     *
+     * @return ім'я такого об'єкта або {@code null}
+     */
+    public String nameAfter(Set<String> leaving) {
+        List<Entry> rows = table.getItems();
+        int from = Math.max(0, table.getSelectionModel().getSelectedIndex());
+        for (int i = from; i < rows.size(); i++) {
+            if (!rows.get(i).up() && !leaving.contains(rows.get(i).info().name())) {
+                return rows.get(i).info().name();
+            }
+        }
+        for (int i = Math.min(from, rows.size()) - 1; i >= 0; i--) {
+            if (!rows.get(i).up() && !leaving.contains(rows.get(i).info().name())) {
+                return rows.get(i).info().name();
+            }
+        }
+        return null;
     }
 
     public String directory() {

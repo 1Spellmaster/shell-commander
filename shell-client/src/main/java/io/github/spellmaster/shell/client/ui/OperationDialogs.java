@@ -102,6 +102,16 @@ final class OperationDialogs {
         return alert.showAndWait().filter(b -> b == delete).isPresent();
     }
 
+    /** Підтвердження дії з українськими кнопками: {@code action} і «Скасувати». */
+    static boolean confirm(Window owner, String title, String header, String text, String action) {
+        ButtonType yes = new ButtonType(action, ButtonData.OK_DONE);
+        Alert alert = new Alert(Alert.AlertType.CONFIRMATION, text, yes, CANCEL);
+        alert.initOwner(owner);
+        alert.setTitle(title);
+        alert.setHeaderText(header);
+        return alert.showAndWait().filter(b -> b == yes).isPresent();
+    }
+
     static void error(Window owner, String title, String message) {
         Alert alert = new Alert(Alert.AlertType.ERROR, message);
         alert.initOwner(owner);

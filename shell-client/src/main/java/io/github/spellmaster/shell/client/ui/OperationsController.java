@@ -274,6 +274,7 @@ final class OperationsController {
             console.print(ConsoleFormat.failures(result.failures()));
         }
         window.showMessage(message);
+        window.operationFinished();
         if (typed) {
             return;  // у командному рядку результат уже виведено
         }

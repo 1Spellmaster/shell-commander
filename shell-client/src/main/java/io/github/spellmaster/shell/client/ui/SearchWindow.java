@@ -37,13 +37,8 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.stage.Modality;
 import javafx.stage.Stage;
-import javafx.util.StringConverter;
 
-import java.time.LocalDate;
 import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeParseException;
-import java.time.format.ResolverStyle;
 import java.util.List;
 import java.util.Objects;
 
@@ -59,9 +54,6 @@ import java.util.Objects;
  */
 final class SearchWindow {
 
-    private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd.MM.uuuu")
-            .withResolverStyle(ResolverStyle.STRICT);
-
     private final MainWindow window;
     private final Connection connection;
     private final CommandConsole console;
@@ -75,8 +67,8 @@ final class SearchWindow {
     private final TextField maxSize = sizeField();
     private final ComboBox<SearchForm.Unit> minUnit = unitBox();
     private final ComboBox<SearchForm.Unit> maxUnit = unitBox();
-    private final DatePicker from = datePicker();
-    private final DatePicker to = datePicker();
+    private final DatePicker from = DateFields.create();
+    private final DatePicker to = DateFields.create();
     private final Label error = new Label();
     private final Label status = new Label("Задайте умови й натисніть «Шукати»");
     private final ProgressBar bar = new ProgressBar(ProgressBar.INDETERMINATE_PROGRESS);
@@ -220,25 +212,6 @@ final class SearchWindow {
         return box;
     }
 
-    private static DatePicker datePicker() {
-        DatePicker p = new DatePicker();
-        p.setPromptText("дд.мм.рррр");
-        p.setPrefWidth(140);
-        p.setMaxWidth(Region.USE_PREF_SIZE);
-        p.setConverter(new StringConverter<>() {
-            @Override
-            public String toString(LocalDate date) {
-                return date == null ? "" : DATE.format(date);
-            }
-
-            @Override
-            public LocalDate fromString(String text) {
-                return text == null || text.isBlank() ? null : LocalDate.parse(text.strip(), DATE);
-            }
-        });
-        return p;
-    }
-
     // ------------------------------------------------------------------ показ
 
     /** Alt+F7. Уперше — умови за замовчуванням і каталог активної панелі; далі — умови, як їх залишили. */
@@ -298,7 +271,7 @@ final class SearchWindow {
             SearchForm.Values values = new SearchForm.Values(mask.getText(), directory.getText(), recursive.isSelected(),
                     new SearchForm.Size(minSize.getText(), minUnit.getValue()),
                     new SearchForm.Size(maxSize.getText(), maxUnit.getValue()),
-                    date(from, "Початкова"), date(to, "Кінцева"));
+                    DateFields.value(from, "Початкова"), DateFields.value(to, "Кінцева"));
             // Prototype: змінюється копія останніх умов, а не вони самі
             criteria = SearchForm.criteria(last != null ? last : new SearchCriteria(), values);
             command = CommandText.find(criteria);
@@ -322,18 +295,6 @@ final class SearchWindow {
         last = criteria;
         running(true);
         status.setText("Пошук…");
-    }
-
-    /** Дата з поля: введений, але ще не підтверджений текст теж враховується. */
-    private static LocalDate date(DatePicker picker, String which) {
-        String text = picker.getEditor().getText();
-        try {
-            LocalDate value = picker.getConverter().fromString(text);
-            picker.setValue(value);
-            return value;
-        } catch (DateTimeParseException e) {
-            throw new IllegalArgumentException(which + " дата «" + text.strip() + "» некоректна (формат дд.мм.рррр)");
-        }
     }
 
     private void stopSearch() {
@@ -390,6 +351,7 @@ final class SearchWindow {
                 return;
             }
             running(false);
+            window.operationFinished();
             String message = result.message() != null ? result.message() : result.state().title();
             if (result.rejected() || result.state() == OperationState.FAILED) {
                 showError(message);

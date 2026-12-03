@@ -62,3 +62,8 @@
     -fx-text-fill: #666666;
     -fx-font-size: 11px;
 }
+
+/* журнал: операції, що завершилися з помилкою */
+.table-row-cell:failed .table-cell {
+    -fx-text-fill: #c00000;
+}

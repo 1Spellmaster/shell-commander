@@ -10,6 +10,9 @@ import io.github.spellmaster.shell.common.model.DriveType;
 import io.github.spellmaster.shell.common.model.NameMask;
 import io.github.spellmaster.shell.client.operation.CommandText;
 import io.github.spellmaster.shell.common.model.FileInfo;
+import io.github.spellmaster.shell.common.model.Bookmark;
+import javafx.collections.ListChangeListener;
+import javafx.collections.ObservableList;
 import javafx.geometry.Insets;
 import javafx.geometry.Orientation;
 import javafx.scene.Scene;
@@ -21,6 +24,7 @@ import javafx.scene.control.Menu;
 import javafx.scene.control.MenuBar;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.OverrunStyle;
+import javafx.scene.control.Separator;
 import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.control.SplitPane;
 import javafx.scene.control.TextInputDialog;
@@ -37,9 +41,11 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
+import javafx.stage.Window;
 
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Consumer;
 
 /**
  * Головне вікно клієнта: меню, панель інструментів, дві файлові панелі, вивід і рядок команд, нижня панель
@@ -71,6 +77,10 @@ public final class MainWindow {
     private final CommandRunner runner;
     private final SplitPane workspace;
     private final SearchWindow search;
+    private final Bookmarks bookmarks;
+    private final Menu bookmarkMenu = new Menu("Закладки");
+    private BookmarksWindow bookmarksWindow;
+    private LogWindow log;
     private final Menu files = new Menu("Файли");
     private final HBox functionKeys;
     private final MenuItem connect = new MenuItem("Підключитися…");
@@ -93,6 +103,7 @@ public final class MainWindow {
         console.setOnEscape(() -> active.focus());
         operations = new OperationsController(this, connection, console);
         runner = new CommandRunner(this, connection, console, operations);
+        bookmarks = new Bookmarks(this, connection, console);
         for (FilePanel p : List.of(left, right)) {
             p.table().addEventHandler(KeyEvent.KEY_PRESSED, e -> {
                 if (e.getCode() == KeyCode.DELETE && !e.isControlDown() && !e.isAltDown() && !e.isShiftDown()) {
@@ -118,7 +129,10 @@ public final class MainWindow {
                 button("Оновити", "Ctrl+R", () -> active.refresh()),
                 hiddenButton,
                 button("Той самий каталог навпроти", "Ctrl+O", this::sameInOther),
-                button("Поміняти панелі", "Ctrl+U", this::swap));
+                button("Поміняти панелі", "Ctrl+U", this::swap),
+                new Separator(),
+                button("Закладки", "Ctrl+B", this::showBookmarks),
+                button("Журнал операцій", "Ctrl+J", this::showLog));
         hiddenButton.setTooltip(new Tooltip("Показувати приховані файли й каталоги (Ctrl+H)"));
         hiddenButton.setOnAction(e -> setHidden(hiddenButton.isSelected()));
 
@@ -136,7 +150,9 @@ public final class MainWindow {
             }
         });
         stage.setScene(scene);
-        search = new SearchWindow(this, connection, console);  // після сцени: бере її стилі
+        search = new SearchWindow(this, connection, console);  // після сцени: вікна беруть її стилі
+        bookmarksWindow = new BookmarksWindow(this, bookmarks);
+        log = new LogWindow(this, connection, console);
         activate(left);
         showStatus(ConnectionStatus.DISCONNECTED, null, null);
     }
@@ -194,7 +210,17 @@ public final class MainWindow {
                 item("Створити каталог…", new KeyCodeCombination(KeyCode.F7), operations::mkdir),
                 item("Видалити…", new KeyCodeCombination(KeyCode.F8), operations::delete),
                 new SeparatorMenuItem(),
-                item("Пошук…", new KeyCodeCombination(KeyCode.F7, KeyCombination.ALT_DOWN), this::showSearch));
+                item("Пошук…", new KeyCodeCombination(KeyCode.F7, KeyCombination.ALT_DOWN), this::showSearch),
+                item("Журнал операцій…", new KeyCodeCombination(KeyCode.J, KeyCombination.SHORTCUT_DOWN), this::showLog));
+        bookmarkMenu.getItems().setAll(
+                item("Додати поточний каталог…", new KeyCodeCombination(KeyCode.D, KeyCombination.SHORTCUT_DOWN),
+                        () -> addBookmark(stage, message -> OperationDialogs.error(stage, "Закладки", message))),
+                item("Керування закладками…", new KeyCodeCombination(KeyCode.B, KeyCombination.SHORTCUT_DOWN),
+                        this::showBookmarks),
+                new SeparatorMenuItem());
+        bookmarkMenu.setOnShowing(e -> bookmarks.refresh(message -> { }));  // перелік міг змінитися з командного рядка
+        bookmarks.list().addListener((ListChangeListener<Bookmark>) c -> bookmarkItems());
+        bookmarkItems();
         Menu view = new Menu("Вигляд", null,
                 item("Оновити", new KeyCodeCombination(KeyCode.R, KeyCombination.SHORTCUT_DOWN), () -> active.refresh()),
                 hidden, sort, new SeparatorMenuItem(),
@@ -213,6 +239,7 @@ public final class MainWindow {
                 new Menu("Файл", null, connect, disconnect, new SeparatorMenuItem(), exit),
                 files,
                 new Menu("Виділення", null, group, ungroup, new SeparatorMenuItem(), all, none),
+                bookmarkMenu,
                 view);
     }
 
@@ -332,6 +359,62 @@ public final class MainWindow {
         return search;
     }
 
+    // ------------------------------------------------------------------ закладки й журнал (ФВ-14, ФВ-15)
+
+    private void showBookmarks() {
+        bookmarksWindow.show();
+    }
+
+    private void showLog() {
+        log.show();
+    }
+
+    /** Пункти меню «Закладки» після постійних: кожна закладка відкриває свій каталог в активній панелі. */
+    private void bookmarkItems() {
+        ObservableList<MenuItem> items = bookmarkMenu.getItems();
+        items.remove(3, items.size());
+        if (bookmarks.list().isEmpty()) {
+            MenuItem none = new MenuItem("Закладок немає");
+            none.setDisable(true);
+            items.add(none);
+            return;
+        }
+        for (Bookmark b : bookmarks.list()) {
+            MenuItem go = new MenuItem(b.name() + "    " + b.path());
+            go.setMnemonicParsing(false);  // «_» у назві — не мнемоніка
+            go.setOnAction(e -> bookmarks.go(b, message -> OperationDialogs.error(stage, "Закладки", message)));
+            items.add(go);
+        }
+    }
+
+    /** Запитує назву й додає закладку на каталог активної панелі (Ctrl+D). */
+    void addBookmark(Window owner, Consumer<String> onError) {
+        String directory = active.directory();
+        if (directory == null) {
+            return;
+        }
+        OperationDialogs.askText(owner, "Нова закладка", "Назва закладки для каталогу «" + directory + "»:",
+                Bookmarks.defaultName(directory), "Додати", false)
+                .ifPresent(name -> bookmarks.add(name, directory, onError));
+    }
+
+    /** Операцію завершено: відкритий журнал показує й її. */
+    void operationFinished() {
+        log.operationFinished();
+    }
+
+    Bookmarks bookmarks() {
+        return bookmarks;
+    }
+
+    BookmarksWindow bookmarksWindow() {
+        return bookmarksWindow;
+    }
+
+    LogWindow log() {
+        return log;
+    }
+
     // ------------------------------------------------------------------ командний рядок (ФВ-13)
 
     private void execute(String command) {
@@ -401,6 +484,10 @@ public final class MainWindow {
         functionKeys.setDisable(!in);
         console.commandLine().setDisable(!in);
         files.getItems().forEach(i -> i.setDisable(!in));
+        bookmarkMenu.getItems().forEach(i -> i.setDisable(!in));
+        if (in) {
+            bookmarkItems();
+        }
         if (!in) {
             message.setText("");
         }
@@ -420,6 +507,7 @@ public final class MainWindow {
             return;
         }
         started = true;
+        bookmarks.refresh(message -> { });
         left.loadDrives(drives -> {
             List<DriveInfo> ready = drives.stream().filter(DriveInfo::ready).toList();
             if (ready.isEmpty()) {

@@ -24,6 +24,11 @@ desktop.ini
 *.db-journal
 *.log
 *.lck
+# налаштування, які сервер і клієнт створюють під час запуску з репозиторію
+/server.properties
+/client.properties
+/shell-server/server.properties
+/shell-client/client.properties
 
 # Документи
 *.docx

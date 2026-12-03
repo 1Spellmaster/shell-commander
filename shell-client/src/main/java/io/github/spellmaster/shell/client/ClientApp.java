@@ -8,6 +8,7 @@ import io.github.spellmaster.shell.client.connection.ConnectionStatus;
 import io.github.spellmaster.shell.client.ui.LoginDialog;
 import io.github.spellmaster.shell.client.ui.LoginInput;
 import io.github.spellmaster.shell.client.ui.MainWindow;
+import io.github.spellmaster.shell.common.AppPaths;
 import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.scene.control.Alert;
@@ -44,7 +45,8 @@ public class ClientApp extends Application {
     public void init() {
         List<String> args = getParameters().getRaw();
         int at = args.indexOf("--config");
-        configFile = Path.of(at >= 0 && at + 1 < args.size() ? args.get(at + 1) : ClientConfig.DEFAULT_FILE);
+        configFile = at >= 0 && at + 1 < args.size() ? Path.of(args.get(at + 1))
+                : AppPaths.defaultFile(ClientConfig.DEFAULT_FILE);  // встановлена програма — у %APPDATA%\Shell
         try {
             config = ClientConfig.load(configFile);
         } catch (IOException | IllegalArgumentException e) {

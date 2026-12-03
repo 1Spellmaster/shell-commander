@@ -25,7 +25,8 @@ public interface PasswordReader {
     static PasswordReader system(PrintStream out) {
         Console console = System.console();
         if (console != null) {
-            return console::readPassword;
+            // запрошення — як текст, а не шаблон формату; символи, яких немає в кодуванні консолі, замінюються
+            return prompt -> console.readPassword("%s", ConsoleText.fit(prompt, console.charset()));
         }
         BufferedReader in = new BufferedReader(new InputStreamReader(System.in));
         return prompt -> {

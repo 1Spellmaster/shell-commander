@@ -6,6 +6,7 @@ import io.github.spellmaster.shell.server.cli.AccountCommands;
 import io.github.spellmaster.shell.server.command.CommandProcessor;
 import io.github.spellmaster.shell.server.command.SessionOperations;
 import io.github.spellmaster.shell.server.cli.CommandLine;
+import io.github.spellmaster.shell.server.cli.ConsoleText;
 import io.github.spellmaster.shell.server.cli.PasswordReader;
 import io.github.spellmaster.shell.server.config.ServerConfig;
 import io.github.spellmaster.shell.server.dao.jdbc.JdbcBookmarkDao;
@@ -17,6 +18,7 @@ import io.github.spellmaster.shell.server.fs.FileSystemService;
 import io.github.spellmaster.shell.server.net.ShellServer;
 import io.github.spellmaster.shell.server.security.PasswordHasher;
 
+import java.io.Console;
 import java.io.IOException;
 import java.io.PrintStream;
 import java.net.BindException;
@@ -35,7 +37,7 @@ public final class ServerMain {
     }
 
     public static void main(String[] args) {
-        System.exit(run(args, System.out));
+        System.exit(run(args, ConsoleText.forConsole(System.out)));
     }
 
     static int run(String[] args, PrintStream out) {
@@ -58,6 +60,9 @@ public final class ServerMain {
             if (cl.action() != CommandLine.Action.RUN) {
                 return new AccountCommands(accounts, PasswordReader.system(out), out).run(cl.action(), cl.login());
             }
+            if (accounts.count() == 0) {
+                offerFirstUser(accounts, out);
+            }
             Path logFile = config.database().resolveSibling(LOG_FILE);
             ServerLogging.configure(logFile, out);
             JdbcOperationLogDao operationLog = new JdbcOperationLogDao(db);
@@ -69,7 +74,7 @@ public final class ServerMain {
             out.println(AppInfo.NAME + " server: порт " + server.port() + ", база даних " + db.file()
                     + ", користувачів: " + accounts.count() + ". Зупинити — Ctrl+C.");
             if (accounts.count() == 0) {
-                out.println("Користувачів ще немає. Створіть першого: java -jar shell-server.jar --add-user <логін>");
+                out.println("Користувачів ще немає. Створіть першого: запустіть сервер із ключем --add-user <логін>");
             }
             Runtime.getRuntime().addShutdownHook(new Thread(() -> {
                 server.close();
@@ -87,6 +92,26 @@ public final class ServerMain {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return 0;
+        }
+    }
+
+    /**
+     * Встановлений сервер запускають ярликом, без ключів, тож першого користувача пропонується створити
+     * одразу: без нього клієнт не зможе увійти. Без консолі (вивід перенаправлено) нічого не запитується.
+     */
+    private static void offerFirstUser(UserAccounts accounts, PrintStream out) {
+        Console console = System.console();
+        if (console == null) {
+            return;
+        }
+        out.println("Користувачів ще немає. Створіть першого - під цим логіном клієнт входитиме на сервер.");
+        AccountCommands commands = new AccountCommands(accounts, PasswordReader.system(out), out);
+        for (int attempt = 0; attempt < 3 && accounts.count() == 0; attempt++) {
+            String login = console.readLine("%s", ConsoleText.fit("Логін (Enter — пропустити): ", console.charset()));
+            if (login == null || login.isBlank()) {
+                return;
+            }
+            commands.run(CommandLine.Action.ADD_USER, login.strip());
         }
     }
 }

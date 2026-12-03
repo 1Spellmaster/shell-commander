@@ -14,7 +14,6 @@ import java.util.logging.Handler;
 import java.util.logging.Level;
 import java.util.logging.LogRecord;
 import java.util.logging.Logger;
-import java.util.logging.StreamHandler;
 import java.util.regex.Pattern;
 
 /**
@@ -43,13 +42,27 @@ final class ServerLogging {
         }
         Formatter format = new LineFormatter();
 
-        StreamHandler out = new StreamHandler(console, format) {
+        // через сам потік консолі, а не байтами StreamHandler: так текст має кодування консолі (див. ConsoleText)
+        Handler out = new Handler() {
             @Override
             public synchronized void publish(LogRecord record) {
-                super.publish(record);
-                flush();
+                if (isLoggable(record)) {
+                    console.print(getFormatter().format(record));
+                    console.flush();
+                }
+            }
+
+            @Override
+            public void flush() {
+                console.flush();
+            }
+
+            @Override
+            public void close() {
+                flush();  // консоль не закривається разом із журналом
             }
         };
+        out.setFormatter(format);
         out.setLevel(Level.INFO);
         root.addHandler(out);
 

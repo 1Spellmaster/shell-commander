@@ -1,5 +1,6 @@
 package io.github.spellmaster.shell.server.cli;
 
+import io.github.spellmaster.shell.common.AppPaths;
 import io.github.spellmaster.shell.server.config.ServerConfig;
 
 import java.nio.file.Path;
@@ -30,7 +31,8 @@ public record CommandLine(Path config, Action action, String login) {
               --list-users            показати всіх користувачів
               --help                  ця довідка
 
-            --config <файл>           файл налаштувань (за замовчуванням server.properties)
+            --config <файл>           файл налаштувань (за замовчуванням server.properties;
+                                      у встановленій програмі - %APPDATA%\\Shell\\server.properties)
             """;
 
     /**
@@ -39,7 +41,7 @@ public record CommandLine(Path config, Action action, String login) {
      * @throws IllegalArgumentException якщо ключ невідомий, бракує значення або задано кілька дій
      */
     public static CommandLine parse(String... args) {
-        Path config = Path.of(ServerConfig.DEFAULT_FILE);
+        Path config = AppPaths.defaultFile(ServerConfig.DEFAULT_FILE);
         Action action = Action.RUN;
         String login = null;
         for (int i = 0; i < args.length; i++) {

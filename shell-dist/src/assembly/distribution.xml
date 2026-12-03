@@ -49,6 +49,11 @@
             <outputDirectory/>
             <excludes>
                 <exclude>*.txt</exclude>
+                <!-- дані, що могли з'явитися під час запуску скриптів із цієї папки, у пакет не потрапляють -->
+                <exclude>**/*.db</exclude>
+                <exclude>**/*.db-journal</exclude>
+                <exclude>**/*.log</exclude>
+                <exclude>**/*.lck</exclude>
             </excludes>
             <lineEnding>crlf</lineEnding>
         </fileSet>

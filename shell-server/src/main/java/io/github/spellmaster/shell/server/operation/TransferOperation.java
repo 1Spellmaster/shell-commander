@@ -57,9 +57,7 @@ abstract class TransferOperation extends FileOperation {
                     "Каталог призначення «" + target + "» " + (Files.exists(target) ? "не є каталогом" : "не знайдено"));
         }
         for (Path s : sources) {
-            if (!Files.exists(s, LinkOption.NOFOLLOW_LINKS)) {
-                throw new OperationException(ErrorCode.NOT_FOUND, "«" + s + "» не знайдено");
-            }
+            requireExists(s);
             if (s.getParent() == null) {
                 throw new OperationException(ErrorCode.INVALID_ARGUMENT, "Не можна " + verb() + " весь диск " + s);
             }

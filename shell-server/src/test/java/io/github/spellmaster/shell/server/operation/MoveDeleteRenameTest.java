@@ -149,6 +149,19 @@ class MoveDeleteRenameTest {
         assertEquals(tmp.resolve("final.txt").toString(), f.log.getFirst().target());
     }
 
+    /** Перейменування на ім'я пристрою відправило б файл у пристрій: воно відхиляється до будь-якої дії. */
+    @Test
+    @org.junit.jupiter.api.condition.EnabledOnOs(org.junit.jupiter.api.condition.OS.WINDOWS)
+    void renameToDeviceNameIsRefused() throws IOException {
+        Path a = write(tmp.resolve("дані.txt"), "цінне");
+        for (String device : List.of("nul", "NUL.txt", "con", "com1.log")) {
+            OperationResponse r = new RenameOperation(a, device, f.context()).execute();
+            assertEquals(OperationState.FAILED, r.state(), device);
+            assertTrue(r.message().contains("пристрою"), r.message());
+            assertEquals("цінне", read(a), device + ": файл лишився на місці");
+        }
+    }
+
     @Test
     void takenNameIsConflictResolvedByUser() throws IOException {
         Path a = write(tmp.resolve("a.txt"), "a");

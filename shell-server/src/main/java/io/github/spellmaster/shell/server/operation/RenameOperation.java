@@ -3,6 +3,7 @@ package io.github.spellmaster.shell.server.operation;
 import io.github.spellmaster.shell.common.model.OperationState;
 import io.github.spellmaster.shell.common.model.OperationType;
 import io.github.spellmaster.shell.common.protocol.message.ErrorCode;
+import io.github.spellmaster.shell.server.fs.PathNames;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -36,12 +37,13 @@ public final class RenameOperation extends FileOperation {
         if (source.getParent() == null) {
             throw new OperationException(ErrorCode.INVALID_ARGUMENT, "Диск " + source + " не можна перейменувати");
         }
-        if (!Files.exists(source, LinkOption.NOFOLLOW_LINKS)) {
-            throw new OperationException(ErrorCode.NOT_FOUND, "«" + source + "» не знайдено");
-        }
+        requireExists(source);
         if (newName.endsWith(".") || newName.endsWith(" ")) {
             throw new OperationException(ErrorCode.INVALID_ARGUMENT,
                     "Ім’я не може закінчуватися крапкою чи пробілом");
+        }
+        if (PathNames.changes(newName)) {
+            throw new OperationException(ErrorCode.INVALID_ARGUMENT, PathNames.explanation(newName));
         }
         renamed = source.resolveSibling(newName);
     }

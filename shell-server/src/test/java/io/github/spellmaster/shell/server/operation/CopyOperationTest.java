@@ -186,6 +186,24 @@ class CopyOperationTest {
         assertEquals(0, r.processed());
     }
 
+    /**
+     * НФВ-02: системний файл, чиїх властивостей не прочитати (SAM), — це не «не знайдено»: користувач має
+     * побачити справжню причину. Файл лише читається.
+     */
+    @Test
+    @EnabledOnOs(OS.WINDOWS)
+    void inaccessibleSourceIsNotReportedAsMissing() throws IOException {
+        Path sam = Path.of(System.getenv("SystemRoot"), "System32", "config", "SAM");
+        Path dst = java.nio.file.Files.createDirectories(tmp.resolve("sam-dst"));
+
+        OperationResponse r = new CopyOperation(List.of(sam), dst, f.context()).execute();
+
+        assertEquals(OperationState.FAILED, r.state());
+        assertFalse(r.message().contains("не знайдено"), r.message());
+        assertTrue(r.message().contains("SAM"), r.message());
+        assertTrue(Files.notExists(dst.resolve("SAM")));
+    }
+
     @Test
     @EnabledOnOs(OS.WINDOWS)
     void unreadableFileIsReportedAndOthersCopied() throws IOException {

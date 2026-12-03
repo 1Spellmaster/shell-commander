@@ -405,6 +405,24 @@ public abstract class FileOperation {
     }
 
     /**
+     * Перевіряє, що об'єкт, з яким працює операція, існує. {@code Files.exists} відповідає «ні» й тоді,
+     * коли об'єкт є, але його властивостей не прочитати (системний файл, немає доступу), — тож користувач
+     * побачив би «не знайдено» замість справжньої причини. Тут причину пояснює сама система.
+     *
+     * @throws OperationException «не знайдено», якщо об'єкта справді немає, інакше — пояснення відмови
+     */
+    protected static void requireExists(Path path) throws OperationException {
+        try {
+            Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+        } catch (NoSuchFileException e) {
+            throw new OperationException(ErrorCode.NOT_FOUND, "«" + path + "» не знайдено");
+        } catch (IOException e) {
+            FsException explained = FsException.from(e, path);
+            throw new OperationException(explained.code(), explained.getMessage());
+        }
+    }
+
+    /**
      * Чи є об'єкт посиланням. {@code Files.walkFileTree} заходить у з'єднання каталогів Windows
      * (junction) як у звичайні каталоги, тому обхід має зупинятися на них сам: інакше видалення
      * каталогу з посиланням стерло б вміст того каталогу, на який воно вказує.

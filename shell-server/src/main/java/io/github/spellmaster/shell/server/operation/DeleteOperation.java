@@ -41,9 +41,7 @@ public final class DeleteOperation extends FileOperation {
             if (p.getParent() == null) {
                 throw new OperationException(ErrorCode.INVALID_ARGUMENT, "Не можна видалити весь диск " + p);
             }
-            if (!Files.exists(p, LinkOption.NOFOLLOW_LINKS)) {
-                throw new OperationException(ErrorCode.NOT_FOUND, "«" + p + "» не знайдено");
-            }
+            requireExists(p);
         }
     }
 

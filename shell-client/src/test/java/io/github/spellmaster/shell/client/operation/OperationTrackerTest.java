@@ -4,6 +4,7 @@ import io.github.spellmaster.shell.client.connection.Connection;
 import io.github.spellmaster.shell.common.model.FileInfo;
 import io.github.spellmaster.shell.common.model.OperationState;
 import io.github.spellmaster.shell.common.model.OperationType;
+import io.github.spellmaster.shell.common.model.SearchCriteria;
 import io.github.spellmaster.shell.common.protocol.message.ConflictAction;
 import io.github.spellmaster.shell.common.protocol.message.ConflictResponse;
 import io.github.spellmaster.shell.common.protocol.message.Failure;
@@ -222,6 +223,35 @@ class OperationTrackerTest {
         assertEquals(OperationState.COMPLETED, result.state(), result.message());
         assertEquals(List.of("1.txt", "2.txt"), events.found.stream().map(FileInfo::name).sorted().toList());
         assertEquals(2, result.processed());
+    }
+
+    @Test
+    void searchFromCriteriaHonoursSizeDateAndDepth() throws Exception {
+        Path sub = Files.createDirectories(work.resolve("вкладений"));
+        Path small = Files.write(work.resolve("малий.txt"), new byte[100]);
+        Path big = Files.write(work.resolve("великий.txt"), new byte[5000]);
+        Path deep = Files.write(sub.resolve("глибокий.txt"), new byte[5000]);
+        Path old = Files.write(work.resolve("старий.txt"), new byte[5000]);
+        Files.setLastModifiedTime(old, java.nio.file.attribute.FileTime.from(java.time.Instant.parse("2020-06-01T12:00:00Z")));
+
+        SearchCriteria c = new SearchCriteria();
+        c.setStartDirectory(work.toString());
+        c.setMask("*.txt");
+        c.setMinSize(1024L);
+        c.setModifiedFrom(java.time.LocalDate.of(2021, 1, 1));
+        Events events = new Events();
+        OperationTracker.start(connection, CommandText.find(c), null, events);
+        assertEquals(OperationState.COMPLETED, events.result().state());
+        assertEquals(List.of("великий.txt", "глибокий.txt"), events.found.stream().map(FileInfo::name).sorted().toList(),
+                "не малий (розмір) і не старий (дата)");
+
+        SearchCriteria flat = c.copy();
+        flat.setRecursive(false);
+        Events shallow = new Events();
+        OperationTracker.start(connection, CommandText.find(flat), null, shallow);
+        shallow.result();
+        assertEquals(List.of("великий.txt"), shallow.found.stream().map(FileInfo::name).toList(), "-norec");
+        assertTrue(Files.exists(small) && Files.exists(big) && Files.exists(deep));
     }
 
     /** Довгий перелік помилок приходить частинами: повний — це всі частини й остання в результаті. */

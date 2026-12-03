@@ -1,5 +1,7 @@
 package io.github.spellmaster.shell.client.operation;
 
+import io.github.spellmaster.shell.common.model.SearchCriteria;
+
 import java.util.List;
 
 /**
@@ -45,6 +47,30 @@ public final class CommandText {
     /** {@code mkdir "каталог"}; відносний шлях — від поточного каталогу запиту. */
     public static String mkdir(String path) {
         return "mkdir " + quote(path);
+    }
+
+    /**
+     * {@code find "маска" in "каталог" [-size від..до] [-date від..до] [-norec]}: розміри — точно в байтах,
+     * дати — у форматі {@code рррр-мм-дд}; відсутня межа діапазону лишається порожньою.
+     */
+    public static String find(SearchCriteria criteria) {
+        StringBuilder sb = new StringBuilder("find ").append(quote(criteria.getMask()))
+                .append(" in ").append(quote(criteria.getStartDirectory()));
+        if (criteria.getMinSize() != null || criteria.getMaxSize() != null) {
+            sb.append(" -size ").append(bound(criteria.getMinSize())).append("..").append(bound(criteria.getMaxSize()));
+        }
+        if (criteria.getModifiedFrom() != null || criteria.getModifiedTo() != null) {
+            sb.append(" -date ").append(bound(criteria.getModifiedFrom())).append("..")
+                    .append(bound(criteria.getModifiedTo()));
+        }
+        if (!criteria.isRecursive()) {
+            sb.append(" -norec");
+        }
+        return sb.toString();
+    }
+
+    private static String bound(Object value) {
+        return value == null ? "" : value.toString();  // Long — цифри, LocalDate — ISO рррр-мм-дд
     }
 
     private static String transfer(String command, List<String> sources, String target) {

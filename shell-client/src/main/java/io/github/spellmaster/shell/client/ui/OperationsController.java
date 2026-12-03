@@ -2,6 +2,7 @@ package io.github.spellmaster.shell.client.ui;
 
 import io.github.spellmaster.shell.client.connection.Connection;
 import io.github.spellmaster.shell.client.connection.ConnectionException;
+import io.github.spellmaster.shell.client.console.ConsoleFormat;
 import io.github.spellmaster.shell.client.operation.CommandText;
 import io.github.spellmaster.shell.client.operation.OperationTracker;
 import io.github.spellmaster.shell.client.panel.Formats;
@@ -27,16 +28,32 @@ import java.util.stream.Collectors;
  *
  * <p>Джерело — виділені об'єкти активної панелі (або об'єкт під курсором), призначення — каталог протилежної.
  * Дія формує команду мовою оболонки, тож сервер виконує її так само, як введену вручну. Поки операція
- * триває, з панелями можна працювати; після неї обидві панелі оновлюються.
+ * триває, з панелями можна працювати; після неї обидві панелі оновлюються. Команду й результат видно
+ * у виводі командного рядка.
  */
 final class OperationsController {
 
     private final MainWindow window;
     private final Connection connection;
+    private final CommandConsole console;
 
-    OperationsController(MainWindow window, Connection connection) {
+    /** @param console вивід командного рядка: туди потрапляють команди, які формують дії, і їхні результати */
+    OperationsController(MainWindow window, Connection connection, CommandConsole console) {
         this.window = window;
         this.connection = connection;
+        this.console = console;
+    }
+
+    /**
+     * Файлова операція чи пошук, введені в командному рядку (команду там уже показано). Хід виконання
+     * й запитання — ті самі вікна, що й для F5–F8, а результат і помилки виводяться в командний рядок.
+     */
+    void typed(String command, OperationType type, FilePanel source) {
+        launch(type, command, () -> command, source, (result, stayed) -> {
+            if (type != OperationType.FIND) {
+                refresh(source, null);
+            }
+        }, true);
     }
 
     /** F5. */
@@ -145,6 +162,12 @@ final class OperationsController {
      */
     private void launch(OperationType type, String description, CommandSupplier command, FilePanel source,
                         BiConsumer<OperationTracker.Result, Boolean> after) {
+        launch(type, description, command, source, after, false);
+    }
+
+    /** @param typed команду введено в командному рядку: результат лише виводиться туди, без діалогів */
+    private void launch(OperationType type, String description, CommandSupplier command, FilePanel source,
+                        BiConsumer<OperationTracker.Result, Boolean> after, boolean typed) {
         String directory = source.directory();
         String text;
         try {
@@ -153,26 +176,34 @@ final class OperationsController {
             OperationDialogs.error(owner(), type.title(), e.getMessage());
             return;
         }
-        Run run = new Run(type, description,
-                result -> after.accept(result, directory.equalsIgnoreCase(String.valueOf(source.directory()))));
+        if (!typed) {
+            console.echo(directory, text);  // дія інтерфейсу — це команда тієї самої мови
+        }
+        Run run = new Run(type, description, typed,
+                result -> after.accept(result, String.valueOf(directory).equalsIgnoreCase(String.valueOf(source.directory()))));
         try {
             run.tracker = OperationTracker.start(connection, text, directory, run);
         } catch (ConnectionException e) {
             run.progress.close();
-            OperationDialogs.error(owner(), type.title(), e.getMessage());
+            console.error(e.getMessage());
+            if (!typed) {
+                OperationDialogs.error(owner(), type.title(), e.getMessage());
+            }
         }
     }
 
     /** Одна запущена операція: її вікно ходу виконання й відкрите запитання. */
     private final class Run implements OperationTracker.View {
         private final OperationType type;
+        private final boolean typed;
         private final Consumer<OperationTracker.Result> after;
         private final ProgressWindow progress;
         private OperationTracker tracker;
         private Dialog<?> question;
 
-        Run(OperationType type, String description, Consumer<OperationTracker.Result> after) {
+        Run(OperationType type, String description, boolean typed, Consumer<OperationTracker.Result> after) {
             this.type = type;
+            this.typed = typed;
             this.after = after;
             this.progress = new ProgressWindow(owner(), type.title(), description, this::cancel);
         }
@@ -186,6 +217,13 @@ final class OperationsController {
         @Override
         public void progress(ProgressResponse p) {
             progress.update(p);
+        }
+
+        @Override
+        public void found(List<FileInfo> part) {
+            if (!part.isEmpty()) {
+                console.print(ConsoleFormat.found(part));
+            }
         }
 
         @Override
@@ -206,12 +244,13 @@ final class OperationsController {
         public void finished(OperationTracker.Result result) {
             closeWindows();
             after.accept(result);
-            report(type, result);
+            report(type, result, typed);
         }
 
         @Override
         public void connectionLost(String reason) {
             closeWindows();  // про розрив повідомляє головне вікно
+            console.error(reason);
         }
 
         private void closeWindows() {
@@ -223,8 +262,21 @@ final class OperationsController {
         }
     }
 
-    private void report(OperationType type, OperationTracker.Result result) {
+    private void report(OperationType type, OperationTracker.Result result, boolean typed) {
         String message = result.message() != null ? result.message() : type.title() + ": " + result.state().title();
+        boolean failed = result.rejected() || result.state() == OperationState.FAILED;
+        if (failed && result.failures().isEmpty()) {
+            console.error(message);
+        } else {
+            console.print(message);
+        }
+        if (!result.failures().isEmpty()) {
+            console.print(ConsoleFormat.failures(result.failures()));
+        }
+        window.showMessage(message);
+        if (typed) {
+            return;  // у командному рядку результат уже виведено
+        }
         if (result.rejected() && result.failures().isEmpty()) {
             OperationDialogs.error(owner(), type.title(), message);
         } else if (!result.failures().isEmpty()) {
@@ -232,7 +284,6 @@ final class OperationsController {
         } else if (result.state() == OperationState.FAILED) {
             OperationDialogs.error(owner(), type.title(), message);
         }
-        window.showMessage(message);
     }
 
     // ------------------------------------------------------------------ допоміжне

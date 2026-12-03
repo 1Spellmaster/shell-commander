@@ -16,6 +16,8 @@ import io.github.spellmaster.shell.common.protocol.message.DrivesResponse;
 import io.github.spellmaster.shell.common.protocol.message.ErrorResponse;
 import io.github.spellmaster.shell.common.protocol.message.ServerMessage;
 import javafx.beans.property.ReadOnlyObjectWrapper;
+import javafx.beans.property.ReadOnlyStringProperty;
+import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.css.PseudoClass;
 import javafx.geometry.Insets;
 import javafx.scene.control.Alert;
@@ -68,6 +70,7 @@ public final class FilePanel extends BorderPane {
     private final Consumer<FilePanel> onActivated;
     private BiConsumer<FilePanel, Boolean> onGroupMarking = (p, select) -> { };
     private long loading;
+    private final ReadOnlyStringWrapper shownDirectory = new ReadOnlyStringWrapper();
     private boolean syncingDrive;
     private boolean syncingSort;
 
@@ -304,6 +307,7 @@ public final class FilePanel extends BorderPane {
 
     private void loaded(String directory, String parent, List<FileInfo> entries, String select) {
         model.show(directory, parent, entries);
+        shownDirectory.set(directory);
         showPath(directory);
         syncDrive(directory);
         showRows(select);
@@ -505,6 +509,20 @@ public final class FilePanel extends BorderPane {
 
     public String directory() {
         return model.directory();
+    }
+
+    /** Каталог, який показує панель; змінюється після кожного переходу. */
+    public ReadOnlyStringProperty directoryProperty() {
+        return shownDirectory.getReadOnlyProperty();
+    }
+
+    /**
+     * Показує каталог, отриманий іншим запитом (команда {@code cd} у командному рядку). Перехід, який панель
+     * ще завантажує, після цього скасовується: інакше його відповідь замінила б щойно показаний каталог.
+     */
+    public void show(String directory, String parent, List<FileInfo> entries) {
+        loading = 0;
+        loaded(directory, parent, entries, null);
     }
 
     public void setActive(boolean active) {

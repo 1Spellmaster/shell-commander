@@ -77,9 +77,7 @@ final class ProgressWindow {
         bar.setProgress(percent < 0 ? ProgressBar.INDETERMINATE_PROGRESS : percent / 100.0);
         StringBuilder text = new StringBuilder("Об’єктів: ").append(p.processedItems());
         if (p.totalItems() >= 0) {
-            text.append(" з ").append(p.totalItems());
-        } else {
-            text.append(" (обсяг ще підраховується)");
+            text.append(" з ").append(p.totalItems());  // під час пошуку загальної кількості немає: лише знайдене
         }
         if (p.totalBytes() > 0) {
             text.append(" · ").append(Formats.human(p.processedBytes()))

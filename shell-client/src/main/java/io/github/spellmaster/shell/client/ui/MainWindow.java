@@ -8,7 +8,10 @@ import io.github.spellmaster.shell.common.AppInfo;
 import io.github.spellmaster.shell.common.model.DriveInfo;
 import io.github.spellmaster.shell.common.model.DriveType;
 import io.github.spellmaster.shell.common.model.NameMask;
+import io.github.spellmaster.shell.client.operation.CommandText;
+import io.github.spellmaster.shell.common.model.FileInfo;
 import javafx.geometry.Insets;
+import javafx.geometry.Orientation;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
@@ -39,8 +42,8 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * Головне вікно клієнта: меню, панель інструментів, дві файлові панелі, нижня панель функціональних
- * клавіш і рядок стану. Tab перемикає активну панель (ФВ-05): її об'єкти — джерело операцій
+ * Головне вікно клієнта: меню, панель інструментів, дві файлові панелі, вивід і рядок команд, нижня панель
+ * функціональних клавіш і рядок стану. Tab перемикає активну панель (ФВ-05): її об'єкти — джерело операцій
  * (F5–F8, {@link OperationsController}), а каталог протилежної — місце призначення.
  */
 public final class MainWindow {
@@ -64,6 +67,9 @@ public final class MainWindow {
     private final Label status = new Label();
     private final Label message = new Label();
     private final OperationsController operations;
+    private final CommandConsole console;
+    private final CommandRunner runner;
+    private final SplitPane workspace;
     private final Menu files = new Menu("Файли");
     private final HBox functionKeys;
     private final MenuItem connect = new MenuItem("Підключитися…");
@@ -82,7 +88,10 @@ public final class MainWindow {
             p.setOnGroupMarking(this::markGroup);
         }
         panels = new SplitPane(left, right);
-        operations = new OperationsController(this, connection);
+        console = new CommandConsole(command -> execute(command));
+        console.setOnEscape(() -> active.focus());
+        operations = new OperationsController(this, connection, console);
+        runner = new CommandRunner(this, connection, console, operations);
         for (FilePanel p : List.of(left, right)) {
             p.table().addEventHandler(KeyEvent.KEY_PRESSED, e -> {
                 if (e.getCode() == KeyCode.DELETE && !e.isControlDown() && !e.isAltDown() && !e.isShiftDown()) {
@@ -90,7 +99,18 @@ public final class MainWindow {
                     e.consume();
                 }
             });
+            p.addEventFilter(KeyEvent.KEY_PRESSED, e -> commandKey(p, e));
+            p.table().addEventHandler(KeyEvent.KEY_TYPED, this::typeToCommandLine);
+            p.directoryProperty().addListener((obs, was, now) -> {
+                if (p == active) {
+                    console.setDirectory(now);
+                }
+            });
         }
+        workspace = new SplitPane(panels, console.output());
+        workspace.setOrientation(Orientation.VERTICAL);
+        workspace.setDividerPositions(0.74);
+        SplitPane.setResizableWithParent(console.output(), false);  // місце при збільшенні вікна — панелям
         functionKeys = functionKeys();
 
         tools = new ToolBar(
@@ -101,9 +121,9 @@ public final class MainWindow {
         hiddenButton.setTooltip(new Tooltip("Показувати приховані файли й каталоги (Ctrl+H)"));
         hiddenButton.setOnAction(e -> setHidden(hiddenButton.isSelected()));
 
-        BorderPane root = new BorderPane(panels);
+        BorderPane root = new BorderPane(workspace);
         root.setTop(new VBox(menu(actions), tools));
-        root.setBottom(new VBox(functionKeys, statusBar()));
+        root.setBottom(new VBox(console.commandLine(), functionKeys, statusBar()));
         Scene scene = new Scene(root, WIDTH, HEIGHT);
         scene.getStylesheets().add(Objects.requireNonNull(
                 MainWindow.class.getResource("shell.css"), "shell.css").toExternalForm());
@@ -179,6 +199,10 @@ public final class MainWindow {
                 item("Поміняти панелі місцями",
                         new KeyCodeCombination(KeyCode.U, KeyCombination.SHORTCUT_DOWN), this::swap),
                 new SeparatorMenuItem(),
+                item("Історія команд…", new KeyCodeCombination(KeyCode.F8, KeyCombination.ALT_DOWN),
+                        () -> console.chooseFromHistory(stage)),
+                item("Очистити вивід команд", null, console::clear),
+                new SeparatorMenuItem(),
                 item("Диск лівої панелі", new KeyCodeCombination(KeyCode.F1, KeyCombination.ALT_DOWN), left::showDrives),
                 item("Диск правої панелі", new KeyCodeCombination(KeyCode.F2, KeyCombination.ALT_DOWN), right::showDrives));
         return new MenuBar(
@@ -249,6 +273,7 @@ public final class MainWindow {
             return;
         }
         active = panel;
+        console.setDirectory(panel.directory());
         left.setActive(panel == left);
         right.setActive(panel == right);
         boolean show = panel.settings().isShowHidden();
@@ -298,6 +323,54 @@ public final class MainWindow {
         panel.focus();
     }
 
+    // ------------------------------------------------------------------ командний рядок (ФВ-13)
+
+    private void execute(String command) {
+        runner.execute(command);
+    }
+
+    /**
+     * Enter у панелі, коли в командному рядку є текст, виконує команду; Ctrl+Enter дописує в рядок
+     * ім'я об'єкта під курсором (у лапках), щоб не набирати його.
+     */
+    private void commandKey(FilePanel panel, KeyEvent e) {
+        if (e.getCode() != KeyCode.ENTER || e.isAltDown() || e.isShiftDown()) {
+            return;
+        }
+        if (e.isShortcutDown()) {
+            FileInfo current = panel.cursor();
+            if (current != null) {
+                String text = console.input().getText();
+                console.type((text.isEmpty() || text.endsWith(" ") ? "" : " ") + CommandText.quote(current.name()) + " ");
+            }
+            e.consume();
+        } else if (!console.isEmpty()) {
+            console.submit();
+            e.consume();
+        }
+    }
+
+    /**
+     * Символ, набраний у панелі, потрапляє в командний рядок. Пробіл, «+», «-» і «*» на початку рядка
+     * лишаються панелі: це виділення об'єктів (пробіл, сірі «+» і «−»).
+     */
+    private void typeToCommandLine(KeyEvent e) {
+        String c = e.getCharacter();
+        if (e.isControlDown() || e.isAltDown() || e.isMetaDown() || c.isEmpty()
+                || Character.isISOControl(c.charAt(0)) || c.equals(KeyEvent.CHAR_UNDEFINED)) {
+            return;
+        }
+        if (console.isEmpty() && " +-*".contains(c)) {
+            return;
+        }
+        console.type(c);
+        e.consume();
+    }
+
+    CommandConsole console() {
+        return console;
+    }
+
     /** Підсумок останньої дії в правій частині рядка стану. */
     public void showMessage(String text) {
         message.setText(text);
@@ -317,6 +390,7 @@ public final class MainWindow {
         panels.setDisable(!in);
         tools.setDisable(!in);
         functionKeys.setDisable(!in);
+        console.commandLine().setDisable(!in);
         files.getItems().forEach(i -> i.setDisable(!in));
         if (!in) {
             message.setText("");

@@ -32,3 +32,23 @@
     -fx-border-color: -fx-box-border;
     -fx-border-width: 1 0 0 0;
 }
+
+/* командний рядок і вивід команд */
+.console-output {
+    -fx-font-family: "Consolas", "Courier New", monospace;
+    -fx-font-size: 12px;
+}
+
+.command-line {
+    -fx-border-color: -fx-box-border;
+    -fx-border-width: 1 0 0 0;
+}
+
+.command-prompt {
+    -fx-font-family: "Consolas", "Courier New", monospace;
+    -fx-text-fill: #1f4f8f;
+}
+
+.command-input {
+    -fx-font-family: "Consolas", "Courier New", monospace;
+}

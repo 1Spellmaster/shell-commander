@@ -27,6 +27,13 @@
             <groupId>org.openjfx</groupId>
             <artifactId>javafx-controls</artifactId>
         </dependency>
+        <!-- справжній сервер для тестів з'єднання клієнта -->
+        <dependency>
+            <groupId>io.github.spellmaster</groupId>
+            <artifactId>shell-server</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>

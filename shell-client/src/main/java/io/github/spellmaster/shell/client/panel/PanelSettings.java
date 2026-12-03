@@ -1,81 +1,38 @@
 package io.github.spellmaster.shell.client.panel;
 
-import io.github.spellmaster.shell.common.model.Prototype;
-
 import java.util.Objects;
 
 /**
  * Налаштування файлової панелі: поточний каталог, порядок сортування й показ прихованих об'єктів.
  *
- * <p>Клас є прототипом (шаблон Prototype): щоб відкрити в протилежній панелі той самий каталог
- * з тим самим сортуванням або поміняти панелі місцями, панель отримує копію налаштувань іншої,
- * а не спільний об'єкт, тож подальші зміни однієї панелі не впливають на другу.
+ * <p>Значення незмінне: панель, що змінює сортування чи каталог, отримує новий об'єкт ({@code with…}).
+ * Тому, коли протилежна панель відкриває той самий каталог (Ctrl+O) або панелі міняються місцями (Ctrl+U),
+ * їм можна передати сам об'єкт — подальші зміни однієї панелі на другу не впливають.
+ *
+ * @param directory  поточний каталог або {@code null}, якщо панель ще нічого не показувала
+ * @param sortKey    стовпець сортування
+ * @param ascending  за зростанням
+ * @param showHidden показувати приховані об'єкти
  */
-public final class PanelSettings implements Prototype<PanelSettings> {
+public record PanelSettings(String directory, SortKey sortKey, boolean ascending, boolean showHidden) {
 
-    private String directory;
-    private SortKey sortKey = SortKey.NAME;
-    private boolean ascending = true;
-    private boolean showHidden;
+    /** Налаштування нової панелі: за іменем, за зростанням, без прихованих. */
+    public static final PanelSettings INITIAL = new PanelSettings(null, SortKey.NAME, true, false);
 
-    public PanelSettings() {
+    public PanelSettings {
+        Objects.requireNonNull(sortKey, "sortKey");
     }
 
-    private PanelSettings(PanelSettings other) {
-        // усі поля незмінні (String, enum, boolean), тож поверхнева копія є повною
-        this.directory = other.directory;
-        this.sortKey = other.sortKey;
-        this.ascending = other.ascending;
-        this.showHidden = other.showHidden;
+    public PanelSettings withDirectory(String newDirectory) {
+        return new PanelSettings(newDirectory, sortKey, ascending, showHidden);
     }
 
-    @Override
-    public PanelSettings copy() {
-        return new PanelSettings(this);
+    public PanelSettings withSort(SortKey key, boolean newAscending) {
+        return new PanelSettings(directory, key, newAscending, showHidden);
     }
 
-    /** Поточний каталог або {@code null}, якщо панель ще нічого не показувала. */
-    public String getDirectory() {
-        return directory;
-    }
-
-    public void setDirectory(String directory) {
-        this.directory = directory;
-    }
-
-    public SortKey getSortKey() {
-        return sortKey;
-    }
-
-    public void setSortKey(SortKey sortKey) {
-        this.sortKey = Objects.requireNonNull(sortKey, "sortKey");
-    }
-
-    public boolean isAscending() {
-        return ascending;
-    }
-
-    public void setAscending(boolean ascending) {
-        this.ascending = ascending;
-    }
-
-    public boolean isShowHidden() {
-        return showHidden;
-    }
-
-    public void setShowHidden(boolean showHidden) {
-        this.showHidden = showHidden;
-    }
-
-    @Override
-    public boolean equals(Object o) {
-        return o instanceof PanelSettings s && ascending == s.ascending && showHidden == s.showHidden
-                && sortKey == s.sortKey && Objects.equals(directory, s.directory);
-    }
-
-    @Override
-    public int hashCode() {
-        return Objects.hash(directory, sortKey, ascending, showHidden);
+    public PanelSettings withShowHidden(boolean show) {
+        return new PanelSettings(directory, sortKey, ascending, show);
     }
 
     @Override

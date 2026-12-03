@@ -21,7 +21,7 @@ import java.util.Set;
  */
 public final class PanelModel {
 
-    private final PanelSettings settings = new PanelSettings();
+    private PanelSettings settings = PanelSettings.INITIAL;
     private String parent;
     private List<FileInfo> all = List.of();
     private final Map<FileInfo, Keys> keys = new HashMap<>();
@@ -43,8 +43,8 @@ public final class PanelModel {
      * @param parent батьківський каталог або {@code null} для кореня диска
      */
     public void show(String directory, String parent, List<FileInfo> entries) {
-        boolean same = directory.equalsIgnoreCase(String.valueOf(settings.getDirectory()));
-        settings.setDirectory(directory);
+        boolean same = directory.equalsIgnoreCase(String.valueOf(settings.directory()));
+        settings = settings.withDirectory(directory);
         this.parent = parent;
         this.all = List.copyOf(entries);
         keys.clear();
@@ -62,26 +62,19 @@ public final class PanelModel {
         rebuild();
     }
 
-    /** Поточні налаштування (живий об'єкт панелі). */
+    /** Поточні налаштування; значення незмінне, тож його можна передати іншій панелі. */
     public PanelSettings settings() {
         return settings;
     }
 
-    /** Копія налаштувань для іншої панелі (Prototype). */
-    public PanelSettings snapshot() {
-        return settings.copy();
-    }
-
     /** Застосовує сортування й показ прихованих з чужих налаштувань; каталог відкриває панель сама. */
     public void applyView(PanelSettings other) {
-        settings.setSortKey(other.getSortKey());
-        settings.setAscending(other.isAscending());
-        setShowHidden(other.isShowHidden());
-        rebuild();
+        settings = settings.withSort(other.sortKey(), other.ascending());
+        setShowHidden(other.showHidden());
     }
 
     public String directory() {
-        return settings.getDirectory();
+        return settings.directory();
     }
 
     public String parent() {
@@ -94,14 +87,13 @@ public final class PanelModel {
     }
 
     public void sortBy(SortKey key, boolean ascending) {
-        settings.setSortKey(key);
-        settings.setAscending(ascending);
+        settings = settings.withSort(key, ascending);
         rebuild();
     }
 
     /** Прихований об'єкт, який перестав бути видимим, перестає бути й виділеним. */
     public void setShowHidden(boolean show) {
-        settings.setShowHidden(show);
+        settings = settings.withShowHidden(show);
         if (!show) {
             all.stream().filter(FileInfo::hidden).forEach(f -> marked.remove(f.name()));
         }
@@ -195,7 +187,7 @@ public final class PanelModel {
     private void rebuild() {
         List<Entry> visible = new ArrayList<>(all.size() + 1);
         for (FileInfo f : all) {
-            if (settings.isShowHidden() || !f.hidden()) {
+            if (settings.showHidden() || !f.hidden()) {
                 visible.add(new Entry(f, false));
             }
         }
@@ -208,14 +200,14 @@ public final class PanelModel {
 
     private Comparator<Entry> order() {
         Comparator<Entry> byName = Comparator.comparing(e -> keys.get(e.info()).name());
-        Comparator<Entry> byKey = switch (settings.getSortKey()) {
+        Comparator<Entry> byKey = switch (settings.sortKey()) {
             case NAME -> byName;
             case EXTENSION -> Comparator.<Entry, CollationKey>comparing(e -> keys.get(e.info()).extension())
                     .thenComparing(byName);
             case SIZE -> Comparator.<Entry>comparingLong(e -> e.info().size()).thenComparing(byName);
             case MODIFIED -> Comparator.<Entry, Instant>comparing(e -> e.info().modified()).thenComparing(byName);
         };
-        if (!settings.isAscending()) {
+        if (!settings.ascending()) {
             byKey = byKey.reversed();
         }
         return Comparator.<Entry, Boolean>comparing(e -> !e.info().directory()).thenComparing(byKey);

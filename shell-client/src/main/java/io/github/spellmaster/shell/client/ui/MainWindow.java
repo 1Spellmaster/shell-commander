@@ -303,7 +303,7 @@ public final class MainWindow {
         console.setDirectory(panel.directory());
         left.setActive(panel == left);
         right.setActive(panel == right);
-        boolean show = panel.settings().isShowHidden();
+        boolean show = panel.settings().showHidden();
         hidden.setSelected(show);
         hiddenButton.setSelected(show);
     }
@@ -315,15 +315,15 @@ public final class MainWindow {
         active.focus();
     }
 
-    /** Prototype: протилежна панель отримує копію налаштувань активної — той самий каталог і сортування. */
+    /** Протилежна панель отримує налаштування активної — той самий каталог і сортування. */
     private void sameInOther() {
-        passive().apply(active.settingsCopy());
+        passive().apply(active.settings());
     }
 
-    /** Prototype: панелі обмінюються копіями налаштувань. */
+    /** Панелі обмінюються налаштуваннями (незмінні значення, тож копіювати їх не треба). */
     private void swap() {
-        PanelSettings fromLeft = left.settingsCopy();
-        PanelSettings fromRight = right.settingsCopy();
+        PanelSettings fromLeft = left.settings();
+        PanelSettings fromRight = right.settings();
         left.apply(fromRight);
         right.apply(fromLeft);
         activate(passive());

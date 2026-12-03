@@ -346,8 +346,8 @@ public final class FilePanel extends BorderPane {
         try {
             table.getItems().setAll(model.rows());
             TableColumn<Entry, ?> sorted = table.getColumns().stream()
-                    .filter(c -> c.getUserData() == model.settings().getSortKey()).findFirst().orElseThrow();
-            sorted.setSortType(model.settings().isAscending() ? TableColumn.SortType.ASCENDING
+                    .filter(c -> c.getUserData() == model.settings().sortKey()).findFirst().orElseThrow();
+            sorted.setSortType(model.settings().ascending() ? TableColumn.SortType.ASCENDING
                     : TableColumn.SortType.DESCENDING);
             table.getSortOrder().setAll(List.of(sorted));
         } finally {
@@ -436,27 +436,23 @@ public final class FilePanel extends BorderPane {
 
     // ------------------------------------------------------------------ для головного вікна
 
-    /** Копія налаштувань (шаблон Prototype). */
-    public PanelSettings settingsCopy() {
-        return model.snapshot();
-    }
-
     /** Застосовує налаштування іншої панелі: відкриває той самий каталог з тим самим сортуванням. */
     public void apply(PanelSettings settings) {
         model.applyView(settings);
-        if (settings.getDirectory() != null) {
-            open(settings.getDirectory(), null);
+        if (settings.directory() != null) {
+            open(settings.directory(), null);
         } else {
             showRows(null);
         }
     }
 
+    /** Налаштування панелі (незмінне значення — його можна передати іншій панелі як є). */
     public PanelSettings settings() {
         return model.settings();
     }
 
     public void sortBy(SortKey key) {
-        boolean ascending = model.settings().getSortKey() != key || !model.settings().isAscending();
+        boolean ascending = model.settings().sortKey() != key || !model.settings().ascending();
         model.sortBy(key, ascending);
         showRows(currentName());
     }

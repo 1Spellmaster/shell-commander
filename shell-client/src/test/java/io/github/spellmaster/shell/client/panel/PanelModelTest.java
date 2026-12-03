@@ -10,7 +10,6 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
@@ -116,24 +115,23 @@ class PanelModelTest {
     }
 
     @Test
-    void settingsCopyIsIndependent() {
+    void settingsPassedToOtherPanelStayIndependent() {
         showSample();
         model.sortBy(SortKey.SIZE, false);
         model.setShowHidden(true);
-        PanelSettings copy = model.snapshot();
-        assertNotSame(model.settings(), copy);
-        assertEquals(model.settings(), copy);
-
-        copy.setSortKey(SortKey.NAME);
-        copy.setDirectory("D:\\");
-        assertEquals(SortKey.SIZE, model.settings().getSortKey());
-        assertEquals(DIR, model.settings().getDirectory());
+        PanelSettings given = model.settings();
 
         PanelModel other = new PanelModel();
-        other.applyView(model.snapshot());
-        assertEquals(SortKey.SIZE, other.settings().getSortKey());
-        assertFalse(other.settings().isAscending());
-        assertTrue(other.settings().isShowHidden());
+        other.applyView(given);
+        assertEquals(SortKey.SIZE, other.settings().sortKey());
+        assertFalse(other.settings().ascending());
+        assertTrue(other.settings().showHidden());
+
+        other.sortBy(SortKey.NAME, true);
+        other.show("D:\\", null, List.of());
+        assertEquals(SortKey.SIZE, model.settings().sortKey());
+        assertEquals(DIR, model.settings().directory());
+        assertEquals(new PanelSettings(DIR, SortKey.SIZE, false, true), given);
     }
 
     @Test

@@ -55,4 +55,123 @@
             </plugin>
         </plugins>
     </build>
+
+    <profiles>
+        <!--
+          Інсталятор Windows (.msi): mvnw package -Pinstaller -DskipTests
+          jpackage (входить до JDK 21) збирає програму разом із власним середовищем Java, тож користувачеві
+          не треба встановлювати Java. Для .msi потрібен WiX Toolset 3.x: шлях до його папки задає wix.dir
+          (за замовчуванням ../tools/wix314 поруч із репозиторієм).
+          Результат: target/installer/Shell-<installer.version>.msi.
+        -->
+        <profile>
+            <id>installer</id>
+            <properties>
+                <!-- версія MSI — лише цифри, без -SNAPSHOT; змінюється разом із версією проєкту -->
+                <installer.version>1.0.0</installer.version>
+                <wix.dir>${maven.multiModuleProjectDirectory}/../tools/wix314</wix.dir>
+                <installer.input>${project.build.directory}/installer/input</installer.input>
+                <!-- модулі середовища виконання (jdeps): java.sql тягне java.logging; localedata — українське
+                     сортування й числа; charsets — кодування консолі сервера -->
+                <installer.modules>java.base,java.desktop,java.sql,java.logging,jdk.net,jdk.unsupported,jdk.jfr,jdk.charsets,jdk.localedata</installer.modules>
+            </properties>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-dependency-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>installer-input</id>
+                                <phase>package</phase>
+                                <goals>
+                                    <goal>copy</goal>
+                                </goals>
+                                <configuration>
+                                    <outputDirectory>${installer.input}</outputDirectory>
+                                    <artifactItems>
+                                        <artifactItem>
+                                            <groupId>io.github.spellmaster</groupId>
+                                            <artifactId>shell-client</artifactId>
+                                            <version>${project.version}</version>
+                                            <classifier>all</classifier>
+                                            <destFileName>shell-client.jar</destFileName>
+                                        </artifactItem>
+                                        <artifactItem>
+                                            <groupId>io.github.spellmaster</groupId>
+                                            <artifactId>shell-server</artifactId>
+                                            <version>${project.version}</version>
+                                            <classifier>all</classifier>
+                                            <destFileName>shell-server.jar</destFileName>
+                                        </artifactItem>
+                                    </artifactItems>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.codehaus.mojo</groupId>
+                        <artifactId>exec-maven-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>jpackage-msi</id>
+                                <phase>package</phase>
+                                <goals>
+                                    <goal>exec</goal>
+                                </goals>
+                                <configuration>
+                                    <executable>${java.home}/bin/jpackage</executable>
+                                    <environmentVariables>
+                                        <PATH>${wix.dir}${path.separator}${env.PATH}</PATH>
+                                    </environmentVariables>
+                                    <!-- назви й описи в MSI — латиницею: WiX 3 у jpackage використовує кодову сторінку 1252 -->
+                                    <arguments>
+                                        <argument>--type</argument>
+                                        <argument>msi</argument>
+                                        <argument>--name</argument>
+                                        <argument>Shell</argument>
+                                        <argument>--app-version</argument>
+                                        <argument>${installer.version}</argument>
+                                        <argument>--vendor</argument>
+                                        <argument>1Spellmaster</argument>
+                                        <argument>--description</argument>
+                                        <argument>Dual-pane file manager with client-server architecture</argument>
+                                        <argument>--about-url</argument>
+                                        <argument>https://github.com/1Spellmaster/shell-commander</argument>
+                                        <argument>--icon</argument>
+                                        <argument>${project.basedir}/src/installer/shell.ico</argument>
+                                        <argument>--input</argument>
+                                        <argument>${installer.input}</argument>
+                                        <argument>--main-jar</argument>
+                                        <argument>shell-client.jar</argument>
+                                        <argument>--main-class</argument>
+                                        <argument>io.github.spellmaster.shell.client.ClientLauncher</argument>
+                                        <argument>--java-options</argument>
+                                        <argument>-Dshell.userData=Shell</argument>
+                                        <argument>--add-launcher</argument>
+                                        <argument>Shell Server=${project.basedir}/src/installer/server-launcher.properties</argument>
+                                        <argument>--add-modules</argument>
+                                        <argument>${installer.modules}</argument>
+                                        <argument>--jlink-options</argument>
+                                        <argument>--strip-debug --no-man-pages --no-header-files --strip-native-commands --include-locales=en,uk</argument>
+                                        <argument>--win-per-user-install</argument>
+                                        <argument>--win-dir-chooser</argument>
+                                        <argument>--win-menu</argument>
+                                        <argument>--win-menu-group</argument>
+                                        <argument>Shell</argument>
+                                        <argument>--win-shortcut</argument>
+                                        <argument>--win-shortcut-prompt</argument>
+                                        <argument>--win-upgrade-uuid</argument>
+                                        <argument>24d1afec-3451-404b-9168-5ce9b51cefc3</argument>
+                                        <argument>--dest</argument>
+                                        <argument>${project.build.directory}/installer</argument>
+                                    </arguments>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 </project>

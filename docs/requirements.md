@@ -5,7 +5,7 @@
 
 Стан на 03.12.2026, коміт кроку 20 плану (після тегу `v0.3`).
 
-- **Автоматичні тести** — JUnit 5, `mvnw verify`: 547 тестів (common 116, server 360, client 71), усі проходять.
+- **Автоматичні тести** — JUnit 5, `mvnw verify`: 548 тестів (common 116, server 361, client 71), усі проходять.
   Посилання мають вигляд `Клас.метод`; модуль видно з назви класу (див. `*/src/test/java`).
 - **Жива перевірка** — справжній `ClientApp` проти справжнього сервера в окремому процесі: скрипт натискає
   клавіші й кнопки у вікнах JavaFX, перевіряє стан і робить знімки вікон. Кроки 14–20 плану,
@@ -16,9 +16,9 @@
 | Вимога | Як виконано | Автоматичні тести | Жива перевірка | Результат |
 |---|---|---|---|---|
 | ФВ-01 Автентифікація | Вікно входу (адреса, логін, пароль); сервер приймає команди лише після входу; 5 невдалих спроб закривають з'єднання | `ShellServerTest.loginWithCorrectPassword`, `.wrongPasswordOrUnknownUserIsRejected`, `.requestsBeforeLoginAreRefused`, `.tooManyFailedLoginsCloseConnection`; `ConnectionTest.connectThenLoginGoesThroughAllStates`, `.commandsBeforeLoginAreNotSent`; `UserAccountsTest.addedUserCanLogIn` | Крок 14: вхід, хибний пароль, недоступний сервер | Виконано |
-| ФВ-02 Перегляд каталогу | Дві панелі: ім'я, розширення, розмір, дата; приховані — за налаштуванням (Ctrl+H) | `FileSystemServiceTest.listsDirectoriesFirstThenFilesAlphabetically`, `FsObjectCreatorTest.hiddenAttributeIsReadOnWindows`, `PanelModelTest.hiddenObjectsDependOnSetting`, `ProtocolEdgesTest.directoryPartsArriveUntilLastOne` | Крок 15 | Виконано |
+| ФВ-02 Перегляд каталогу | Дві панелі: ім'я, розширення, розмір, дата; приховані — за налаштуванням (Ctrl+H) | `FileSystemServiceTest.listsDirectoriesFirstThenFilesAlphabetically`, `FsObjectsTest.hiddenAttributeIsReadOnWindows`, `PanelModelTest.hiddenObjectsDependOnSetting`, `ProtocolEdgesTest.directoryPartsArriveUntilLastOne` | Крок 15 | Виконано |
 | ФВ-03 Навігація | Enter / подвійне клацання, «..» / Backspace, шлях у рядку панелі, Ctrl+R; `cd` у командному рядку | `CommandProcessorTest.cdListsDirectoryWithFoldersFirst`, `.relativePathsUseCurrentDirectory`, `.driveLetterAloneMeansRoot`, `PanelModelTest.refreshKeepsMarksButOtherDirectoryClearsThem` | Крок 15 (клавіші), крок 17 (`cd`, `cd ..`) | Виконано |
-| ФВ-04 Диски | Перелік дисків із типом, вільним і загальним обсягом; Alt+F1 / Alt+F2 | `FileSystemServiceTest.drivesIncludeDriveOfTempDirectory`, `.missingDriveIsUnavailable`, `CommandProcessorTest.drivesIncludeTempDrive`, `FsObjectCreatorTest.driveCreatorDescribesDriveOfTempDirectory` | Крок 15 | Виконано |
+| ФВ-04 Диски | Перелік дисків із типом, вільним і загальним обсягом; Alt+F1 / Alt+F2 | `FileSystemServiceTest.drivesIncludeDriveOfTempDirectory`, `.missingDriveIsUnavailable`, `CommandProcessorTest.drivesIncludeTempDrive`, `FsObjectsTest.driveDescribesDriveOfTempDirectory` | Крок 15 | Виконано |
 | ФВ-05 Активна панель | Tab, клацання, клавіша в панелі; джерело — активна, призначення — протилежна | — (поведінка інтерфейсу) | Кроки 15–17: Tab, запрошення командного рядка за активною панеллю, F5 у протилежну панель | Виконано |
 | ФВ-06 Виділення | Insert, Пробіл, Shift + стрілки, Ctrl + клацання, Ctrl+A, сірі «+»/«−» з маскою | `PanelModelTest.markingByKeysMaskAndAll`, `NameMaskTest.severalMasksSeparatedBySemicolon` | Крок 15 | Виконано |
 | ФВ-07 Копіювання | F5, каталог призначення в діалозі, вікно ходу виконання, конфлікт: замінити / пропустити / перейменувати / для всіх | `CopyOperationTest` (12), `TransferSafetyTest` (15), `BackgroundOperationsTest.userDecidesEachConflict`, `.decisionForAllIsAskedOnce`, `OperationTrackerTest.conflictAnsweredOnceWithRename` | Крок 16: F5, конфлікт, хід виконання 2 ГБ | Виконано |
@@ -42,7 +42,7 @@
 | НФВ-04 Зручність | Tab, F5–F8, Shift+F6, Alt+F7, Alt+F1/F2, Ctrl+R (кроки 15–19). Підтвердження: видалення (F8, Delete, введений `del`), заміна файлу — лише явною кнопкою «Замінити» (Enter у діалозі конфлікту — «Пропустити»). Увесь інтерфейс українською, стандартні кнопки JavaFX замінено українськими | Виконано (підтвердження введеного `del` додано на кроці 20) |
 | НФВ-05 Переносимість | `maven.compiler.release` = 21; перевірено на Windows 11, Java 21.0.4 | Частково: Windows 10 не перевірялася |
 | НФВ-06 Масштабованість | Кожне з'єднання — окремий потік (`ShellServerTest.servesManyClientsAtOnce`, `ServerIntegrationTest.manyClientsRunDifferentOperations`, `.waitingClientDoesNotDelayOthers`, `.sameTreeCopiedByEveryoneAtOnceIsMerged`, `.disconnectOfOneClientDoesNotTouchOperationsOfOthers`); через клієнт: поки операція одного користувача чекає на рішення, інші двоє переглядають каталоги й створюють свій (`RequirementsTest.clientsAreServedIndependently`) | Виконано |
-| НФВ-07 Супроводжуваність | Модулі `shell-common`, `shell-server`, `shell-client`; шаблони State, Prototype, Factory Method, Template Method, Interpreter; 547 тестів JUnit 5 | Виконано |
+| НФВ-07 Супроводжуваність | Модулі `shell-common`, `shell-server`, `shell-client`; шаблони State, Prototype, Factory Method, Template Method, Interpreter; 548 тестів JUnit 5 | Виконано |
 | НФВ-08 Апаратні вимоги | Перевірено на 64-розрядному Intel Core i5-10300H із 16 ГБ; на комп'ютері з 4 ГБ не перевірялося | Частково |
 
 ## Знайдено й виправлено на кроці 20

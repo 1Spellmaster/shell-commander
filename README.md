@@ -188,8 +188,8 @@ Java 21 · JavaFX 21 · Maven · SQLite (sqlite-jdbc) · Gson · JUnit 5 · TCP-
 |---|---|
 | Interpreter | розбір і виконання команд мови оболонки |
 | Template Method | спільний алгоритм файлової операції: перевірка, підготовка, виконання, запис у журнал |
-| Factory Method | створення об'єктів файлової системи та файлових операцій |
-| Prototype | клонування налаштувань панелі й критеріїв пошуку |
+| Factory Method | створення файлових операцій за типом команди (`OperationCreator`) |
+| Prototype | повторення пошуку з копії останніх критеріїв (`SearchCriteria`) |
 | State | стани файлової операції та з'єднання клієнта із сервером |
 | Client-Server | поділ системи на клієнт і багатопотоковий сервер |
 
@@ -217,7 +217,7 @@ mvnw package -Pinstaller -DskipTests -Dwix.dir=C:\WiX314   # WiX в іншій �
 `shell-server.jar` і `shell-client.jar` збирає `maven-shade-plugin` разом з усіма залежностями
 (клієнт — разом із JavaFX для Windows); модуль `shell-dist` складає з них, налаштувань за замовчуванням
 і скриптів запуску архів `shell-dist/target/shell-<версія>.zip`.
-Тести — 547 (JUnit 5); перевірку вимог ФВ-01…16 і НФВ-01…08 описано в [docs/requirements.md](docs/requirements.md).
+Тести — 548 (JUnit 5); перевірку вимог ФВ-01…16 і НФВ-01…08 описано в [docs/requirements.md](docs/requirements.md).
 
 В IntelliJ IDEA проєкт відкривається файлом `pom.xml`; точки входу —
 `ServerMain` (сервер) і `ClientLauncher` (клієнт).
@@ -256,9 +256,9 @@ java -jar shell-server.jar --help                 # довідка; --config <ф
 - [x] Протокол обміну та модель даних
 - [x] База даних SQLite і шар доступу до даних
 - [x] Сервер: мережа, сеанси, автентифікація
-- [x] Файлова система сервера, Factory Method
+- [x] Файлова система сервера
 - [x] Мова команд оболонки, Interpreter
-- [x] Файлові операції: Template Method
+- [x] Файлові операції: Template Method, Factory Method
 - [x] Стани операції (State): фонове виконання, хід, скасування, конфлікти імен, пауза після помилки
 - [x] Пошук, журнал операцій, закладки
 - [x] Клієнт: з'єднання, головне вікно, файлові панелі

@@ -18,6 +18,8 @@ import javafx.geometry.Orientation;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
+import javafx.scene.control.ButtonBar;
+import javafx.scene.control.ButtonType;
 import javafx.scene.control.CheckMenuItem;
 import javafx.scene.control.Label;
 import javafx.scene.control.Menu;
@@ -337,11 +339,15 @@ public final class MainWindow {
         dialog.setTitle(select ? "Виділити групу" : "Зняти виділення групи");
         dialog.setHeaderText(select ? "Виділити файли й каталоги за маскою" : "Зняти виділення за маскою");
         dialog.setContentText("Маска (* — будь-які символи, ? — один, кілька — через «;»):");
+        // українські кнопки замість стандартних «OK» і «Cancel» (НФВ-04); результат дає кнопка з OK_DONE
+        dialog.getDialogPane().getButtonTypes().setAll(
+                new ButtonType(select ? "Виділити" : "Зняти виділення", ButtonBar.ButtonData.OK_DONE),
+                new ButtonType("Скасувати", ButtonBar.ButtonData.CANCEL_CLOSE));
         dialog.showAndWait().ifPresent(text -> {
             try {
                 panel.markByMask(NameMask.of(text), select);
             } catch (IllegalArgumentException e) {
-                Alert alert = new Alert(Alert.AlertType.ERROR, e.getMessage());
+                Alert alert = OperationDialogs.message(Alert.AlertType.ERROR, e.getMessage());
                 alert.initOwner(stage);
                 alert.setHeaderText(null);
                 alert.showAndWait();

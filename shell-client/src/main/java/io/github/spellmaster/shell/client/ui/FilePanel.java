@@ -324,7 +324,7 @@ public final class FilePanel extends BorderPane {
         showPath(model.directory() == null ? "" : model.directory());
         syncDrive(model.directory());
         showSummary();
-        Alert alert = new Alert(Alert.AlertType.ERROR, message);
+        Alert alert = OperationDialogs.message(Alert.AlertType.ERROR, message);
         alert.setHeaderText(null);
         alert.setTitle("Помилка");
         if (getScene() != null) {

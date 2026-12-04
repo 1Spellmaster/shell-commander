@@ -112,8 +112,13 @@ final class OperationDialogs {
         return alert.showAndWait().filter(b -> b == yes).isPresent();
     }
 
+    /** Повідомлення з українською кнопкою «Закрити» (стандартна кнопка JavaFX — англійське «OK», НФВ-04). */
+    static Alert message(Alert.AlertType type, String message) {
+        return new Alert(type, message, new ButtonType("Закрити", ButtonData.OK_DONE));
+    }
+
     static void error(Window owner, String title, String message) {
-        Alert alert = new Alert(Alert.AlertType.ERROR, message);
+        Alert alert = message(Alert.AlertType.ERROR, message);
         alert.initOwner(owner);
         alert.setTitle(title);
         alert.setHeaderText(null);

@@ -129,7 +129,59 @@ Java 21 · JavaFX 21 · Maven · SQLite (sqlite-jdbc) · Gson · JUnit 5 · TCP-
 
 Класи повідомлень і кодек — у пакеті `io.github.spellmaster.shell.common.protocol`.
 
-![Діаграма класів повідомлень протоколу](docs/diagrams/protocol_messages.svg)
+```mermaid
+classDiagram
+    direction LR
+    class Message {
+        <<interface>>
+    }
+    class ClientMessage {
+        <<interface>>
+        +id() long
+    }
+    class ServerMessage {
+        <<interface>>
+        +requestId() long
+    }
+    Message <|-- ClientMessage
+    Message <|-- ServerMessage
+    ClientMessage <|.. LoginRequest
+    ClientMessage <|.. CommandRequest
+    ClientMessage <|.. CancelRequest
+    ClientMessage <|.. ConflictDecision
+    ClientMessage <|.. ContinueRequest
+    ServerMessage <|.. LoginResponse
+    ServerMessage <|.. DirectoryResponse
+    ServerMessage <|.. DrivesResponse
+    ServerMessage <|.. ProgressResponse
+    ServerMessage <|.. ConflictResponse
+    ServerMessage <|.. FailureResponse
+    ServerMessage <|.. FailuresResponse
+    ServerMessage <|.. SearchResponse
+    ServerMessage <|.. OperationResponse
+    ServerMessage <|.. LogResponse
+    ServerMessage <|.. BookmarksResponse
+    ServerMessage <|.. TextResponse
+    ServerMessage <|.. ErrorResponse
+    <<record>> LoginRequest
+    <<record>> CommandRequest
+    <<record>> CancelRequest
+    <<record>> ConflictDecision
+    <<record>> ContinueRequest
+    <<record>> LoginResponse
+    <<record>> DirectoryResponse
+    <<record>> DrivesResponse
+    <<record>> ProgressResponse
+    <<record>> ConflictResponse
+    <<record>> FailureResponse
+    <<record>> FailuresResponse
+    <<record>> SearchResponse
+    <<record>> OperationResponse
+    <<record>> LogResponse
+    <<record>> BookmarksResponse
+    <<record>> TextResponse
+    <<record>> ErrorResponse
+```
 
 ### Мова команд оболонки
 
@@ -155,7 +207,30 @@ Java 21 · JavaFX 21 · Maven · SQLite (sqlite-jdbc) · Gson · JUnit 5 · TCP-
 інші запити. Стан операції описано шаблоном State (пакет
 `io.github.spellmaster.shell.server.operation.state`).
 
-![Діаграма станів файлової операції](docs/diagrams/operation_states.svg)
+```mermaid
+stateDiagram-v2
+    state "Створена (CREATED)" as CREATED
+    state "Виконується (RUNNING)" as RUNNING
+    state "Завершена (COMPLETED)" as COMPLETED
+    state "Завершена з помилкою (FAILED)" as FAILED
+    state "Скасована (CANCELLED)" as CANCELLED
+    [*] --> CREATED
+    CREATED --> RUNNING: start()
+    CREATED --> CANCELLED: cancel()
+    CREATED --> FAILED: fail()
+    RUNNING --> COMPLETED: complete(), без помилок
+    RUNNING --> FAILED: fail() або complete() з помилками
+    RUNNING --> CANCELLED: cancel()
+    COMPLETED --> [*]
+    FAILED --> [*]
+    CANCELLED --> [*]
+    note right of RUNNING
+        обробка об'єктів, progress;
+        конфлікт імен: conflict і очікування рішення;
+        помилка копіювання чи переміщення: failure
+        і очікування continue або cancel
+    end note
+```
 
 - `progress` надходить не частіше ніж раз на 200 мс, а також на початку, після підрахунку
   обсягу й наприкінці (поки обсяг невідомий, «усього» = -1);

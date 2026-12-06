@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="509.0" height="287.0" viewBox="1.0 6.5 509.0 287.0" font-family="Arial, Helvetica, sans-serif">
+<rect x="1.0" y="6.5" width="509.0" height="287.0" fill="#ffffff"/>
+<circle cx="10" cy="100" r="6" fill="#000"/>
+<rect x="30.00" y="82.00" width="76.00" height="36.00" rx="8" fill="#ffffff" stroke="#000" stroke-width="0.8"/>
+<rect x="146.00" y="10.00" width="188.00" height="104.78" rx="8" fill="#ffffff" stroke="#000" stroke-width="0.8"/>
+<polyline points="146.00,31.54 334.00,31.54" fill="none" stroke="#000" stroke-width="0.8" stroke-linejoin="miter"/>
+<rect x="400.00" y="18.00" width="84.00" height="30.00" rx="8" fill="#ffffff" stroke="#000" stroke-width="0.8"/>
+<rect x="400.00" y="100.00" width="84.00" height="30.00" rx="8" fill="#ffffff" stroke="#000" stroke-width="0.8"/>
+<rect x="200.00" y="214.00" width="96.00" height="34.00" rx="8" fill="#ffffff" stroke="#000" stroke-width="0.8"/>
+<circle cx="500" cy="33.0" r="7.5" fill="#fff" stroke="#000" stroke-width="0.8"/>
+<circle cx="500" cy="33.0" r="4.5" fill="#000"/>
+<circle cx="500" cy="115.0" r="7.5" fill="#fff" stroke="#000" stroke-width="0.8"/>
+<circle cx="500" cy="115.0" r="4.5" fill="#000"/>
+<circle cx="330" cy="231.0" r="7.5" fill="#fff" stroke="#000" stroke-width="0.8"/>
+<circle cx="330" cy="231.0" r="4.5" fill="#000"/>
+<polyline points="22.00,104.00 30.00,100.00 22.00,96.00" fill="none" stroke="#000" stroke-width="0.8" stroke-linejoin="miter"/>
+<polyline points="16.00,100.00 30.00,100.00" fill="none" stroke="#000" stroke-width="0.8" stroke-linejoin="miter"/>
+<polyline points="138.00,104.00 146.00,100.00 138.00,96.00" fill="none" stroke="#000" stroke-width="0.8" stroke-linejoin="miter"/>
+<polyline points="106.00,100.00 146.00,100.00" fill="none" stroke="#000" stroke-width="0.8" stroke-linejoin="miter"/>
+<polyline points="392.00,37.00 400.00,33.00 392.00,29.00" fill="none" stroke="#000" stroke-width="0.8" stroke-linejoin="miter"/>
+<polyline points="334.00,33.00 400.00,33.00" fill="none" stroke="#000" stroke-width="0.8" stroke-linejoin="miter"/>
+<polyline points="392.00,119.00 400.00,115.00 392.00,111.00" fill="none" stroke="#000" stroke-width="0.8" stroke-linejoin="miter"/>
+<polyline points="334.00,115.00 400.00,115.00" fill="none" stroke="#000" stroke-width="0.8" stroke-linejoin="miter"/>
+<polyline points="244.00,206.00 248.00,214.00 252.00,206.00" fill="none" stroke="#000" stroke-width="0.8" stroke-linejoin="miter"/>
+<polyline points="248.00,114.78 248.00,214.00" fill="none" stroke="#000" stroke-width="0.8" stroke-linejoin="miter"/>
+<polyline points="192.00,235.00 200.00,231.00 192.00,227.00" fill="none" stroke="#000" stroke-width="0.8" stroke-linejoin="miter"/>
+<polyline points="83.20,118.00 83.20,231.00 200.00,231.00" fill="none" stroke="#000" stroke-width="0.8" stroke-linejoin="miter"/>
+<polyline points="446.00,138.00 442.00,130.00 438.00,138.00" fill="none" stroke="#000" stroke-width="0.8" stroke-linejoin="miter"/>
+<polyline points="49.00,118.00 49.00,290.00 442.00,290.00 442.00,130.00" fill="none" stroke="#000" stroke-width="0.8" stroke-linejoin="miter"/>
+<polyline points="484.50,37.00 492.50,33.00 484.50,29.00" fill="none" stroke="#000" stroke-width="0.8" stroke-linejoin="miter"/>
+<polyline points="484.00,33.00 492.50,33.00" fill="none" stroke="#000" stroke-width="0.8" stroke-linejoin="miter"/>
+<polyline points="484.50,119.00 492.50,115.00 484.50,111.00" fill="none" stroke="#000" stroke-width="0.8" stroke-linejoin="miter"/>
+<polyline points="484.00,115.00 492.50,115.00" fill="none" stroke="#000" stroke-width="0.8" stroke-linejoin="miter"/>
+<polyline points="314.50,235.00 322.50,231.00 314.50,227.00" fill="none" stroke="#000" stroke-width="0.8" stroke-linejoin="miter"/>
+<polyline points="296.00,231.00 322.50,231.00" fill="none" stroke="#000" stroke-width="0.8" stroke-linejoin="miter"/>
+<text x="68.00" y="100.00" font-size="10" text-anchor="middle" dominant-baseline="central" font-weight="bold">Створена</text>
+<text x="240.00" y="21.77" font-size="9.5" text-anchor="middle" dominant-baseline="central" font-weight="bold">Виконується</text>
+<text x="152.00" y="40.81" font-size="9.5" text-anchor="start" dominant-baseline="central" >do / обробка об’єктів, progress</text>
+<text x="152.00" y="53.35" font-size="9.5" text-anchor="start" dominant-baseline="central" >конфлікт / conflict, очікування</text>
+<text x="152.00" y="65.89" font-size="9.5" text-anchor="start" dominant-baseline="central" >помилка / failure, очікування</text>
+<text x="152.00" y="78.43" font-size="9.5" text-anchor="start" dominant-baseline="central" >decide(дія, для всіх) / далі</text>
+<text x="152.00" y="90.97" font-size="9.5" text-anchor="start" dominant-baseline="central" >proceed(для всіх) / далі</text>
+<text x="152.00" y="103.51" font-size="9.5" text-anchor="start" dominant-baseline="central" >exit / припинити очікування</text>
+<text x="442.00" y="33.00" font-size="10" text-anchor="middle" dominant-baseline="central" font-weight="bold">Завершена</text>
+<text x="442.00" y="115.00" font-size="10" text-anchor="middle" dominant-baseline="central" font-weight="bold">З помилкою</text>
+<text x="248.00" y="231.00" font-size="10" text-anchor="middle" dominant-baseline="central" font-weight="bold">Скасована</text>
+<text x="126.00" y="92.80" font-size="9" text-anchor="middle" dominant-baseline="central" >start()</text>
+<text x="367.00" y="16.00" font-size="9" text-anchor="middle" dominant-baseline="central" >complete()</text>
+<text x="367.00" y="26.00" font-size="9" text-anchor="middle" dominant-baseline="central" >[без помилок]</text>
+<text x="367.00" y="87.00" font-size="9" text-anchor="middle" dominant-baseline="central" >fail() або</text>
+<text x="367.00" y="97.00" font-size="9" text-anchor="middle" dominant-baseline="central" >complete()</text>
+<text x="367.00" y="107.00" font-size="9" text-anchor="middle" dominant-baseline="central" >[є помилки]</text>
+<text x="252.00" y="164.39" font-size="9" text-anchor="start" dominant-baseline="central" >cancel()</text>
+<text x="142.55" y="223.80" font-size="9" text-anchor="middle" dominant-baseline="central" >cancel()</text>
+<text x="203.25" y="282.80" font-size="9" text-anchor="middle" dominant-baseline="central" >fail()</text>
+</svg>

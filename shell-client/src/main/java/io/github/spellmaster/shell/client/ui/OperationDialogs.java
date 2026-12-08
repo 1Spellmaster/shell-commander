@@ -23,6 +23,7 @@ import javafx.scene.control.TextField;
 import javafx.scene.control.Tooltip;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.stage.Modality;
 import javafx.stage.Window;
@@ -142,9 +143,8 @@ final class OperationDialogs {
         GridPane grid = new GridPane(10, 4);
         grid.addRow(0, new Label(type == OperationType.RENAME ? "Перейменовується:" : "Новий:"), describe(source));
         grid.addRow(1, new Label("Наявний:"), describe(existing));
-        Label hint = new Label("«Перейменувати» — дати новому об’єкту вільне ім’я з номером, наприклад «"
+        Label hint = wrapping("«Перейменувати» — дати новому об’єкту вільне ім’я з номером, наприклад «"
                 + numbered(source) + "».");
-        hint.setWrapText(true);
         CheckBox all = new CheckBox("Застосувати до всіх наступних конфліктів цієї операції");
         VBox content = new VBox(10, grid, hint);
         if (type != OperationType.RENAME) {  // перейменовується один об'єкт: «наступних» не буде
@@ -178,12 +178,8 @@ final class OperationDialogs {
     static Dialog<ButtonType> failure(Window owner, Failure failure, OperationTracker.Question question) {
         Dialog<ButtonType> dialog = question(owner, "Помилка");
         dialog.setHeaderText("Не вдалося обробити об’єкт");
-        Label path = new Label(failure.path());
-        path.setWrapText(true);
-        Label reason = new Label(failure.reason());
-        reason.setWrapText(true);
-        VBox content = new VBox(8, path, reason,
-                new Label("Продовжити — пропустити цей об’єкт; для всіх — більше не зупинятися на помилках."));
+        VBox content = new VBox(8, wrapping(failure.path()), wrapping(failure.reason()),
+                wrapping("Продовжити — пропустити цей об’єкт; для всіх — більше не зупинятися на помилках."));
         content.setPrefWidth(520);
         dialog.getDialogPane().setContent(content);
 
@@ -220,9 +216,19 @@ final class OperationDialogs {
 
     private static Label describe(FileInfo f) {
         String size = f.directory() ? "каталог" : Formats.human(f.size());
-        Label label = new Label(size + ", змінено " + Formats.date(f.modified(), ZONE) + "\n" + f.path());
-        label.setWrapText(true);
+        Label label = wrapping(size + ", змінено " + Formats.date(f.modified(), ZONE) + "\n" + f.path());
         GridPane.setHgrow(label, Priority.ALWAYS);
+        return label;
+    }
+
+    /**
+     * Мітка, що переноситься на кілька рядків. У вмісті діалогу JavaFX така мітка без мінімальної висоти
+     * стискається до одного рядка з «…»; мінімальна висота, що дорівнює потрібній, показує текст повністю.
+     */
+    private static Label wrapping(String text) {
+        Label label = new Label(text);
+        label.setWrapText(true);
+        label.setMinHeight(Region.USE_PREF_SIZE);
         return label;
     }
 
